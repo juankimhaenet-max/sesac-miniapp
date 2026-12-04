@@ -1,0 +1,9 @@
+.env
+.env.*
+.streamlit/secrets.toml
+.venv/
+__pycache__/
+.git/
+.github/
+test_app.py
+test_log.md
