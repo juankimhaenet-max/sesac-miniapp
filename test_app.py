@@ -110,5 +110,72 @@ class FeatureOneTests(unittest.TestCase):
             self.assertNotIn(old, [item.value for item in at.markdown])
 
 
+class FeatureTwoTests(unittest.TestCase):
+    def setUp(self):
+        env = patch.dict("os.environ", {"UPSTAGE_API_KEY": "test-key"})
+        dotenv = patch("dotenv.load_dotenv")
+        env.start()
+        dotenv.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(dotenv.stop)
+
+    def test_command_answer_replaces_only_its_own_result_and_survives_rerun(self):
+        task_reply = "### 작업 순서\n기능 1의 답변"
+        command_reply = "### 명령어의 의미\n스테이징합니다."
+        new_reply = "### 명령어의 의미\n현재 상태를 확인합니다."
+        responses = [{"choices": [{"message": {"content": value}}]}
+                     for value in (task_reply, command_reply, new_reply)]
+        with patch("solar.chat", side_effect=responses) as chat:
+            at = AppTest.from_file(APP).run()
+            at.text_area(key="task_input").set_value(TASK)
+            at.button(key="explain_task").click().run()
+            at.text_area(key="command_input").set_value("  git add .  ")
+            at.button(key="explain_command").click().run()
+            self.assertEqual(chat.call_args.args[0][1]["content"], "git add .")
+            at.run()
+            displayed = [item.value for item in at.markdown]
+            self.assertIn(task_reply, displayed)
+            self.assertIn(command_reply, displayed)
+            at.text_area(key="command_input").set_value("git status")
+            at.button(key="explain_command").click().run()
+            at.run()
+            displayed = [item.value for item in at.markdown]
+            self.assertFalse(at.exception)
+            self.assertIn(task_reply, displayed)
+            self.assertIn(new_reply, displayed)
+            self.assertNotIn(command_reply, displayed)
+            self.assertEqual(chat.call_count, 3)
+
+    def test_blank_command_clears_its_answer_without_calling_solar(self):
+        reply = "### 명령어 설명\n현재 폴더의 변경을 스테이징합니다."
+        for value in ("", "  \n "):
+            with self.subTest(value=value), patch("solar.chat", return_value={
+                "choices": [{"message": {"content": reply}}]
+            }) as chat:
+                at = AppTest.from_file(APP).run()
+                at.text_area(key="command_input").set_value("git add .")
+                at.button(key="explain_command").click().run()
+                at.text_area(key="command_input").set_value(value)
+                at.button(key="explain_command").click().run()
+                self.assertTrue(at.info)
+                at.run()
+                self.assertNotIn(reply, [item.value for item in at.markdown])
+                self.assertEqual(chat.call_count, 1)
+
+    def test_command_api_failure_clears_previous_command_answer(self):
+        reply = "### 이전 명령어 답변"
+        with patch("solar.chat", side_effect=[
+            {"choices": [{"message": {"content": reply}}]}, requests.ConnectionError()
+        ]):
+            at = AppTest.from_file(APP).run()
+            at.text_area(key="command_input").set_value("git add .")
+            at.button(key="explain_command").click().run()
+            at.button(key="explain_command").click().run()
+            self.assertFalse(at.exception)
+            self.assertIn("연결", at.error[0].value)
+            at.run()
+            self.assertNotIn(reply, [item.value for item in at.markdown])
+
+
 if __name__ == "__main__":
     unittest.main()
