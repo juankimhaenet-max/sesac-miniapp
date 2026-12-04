@@ -101,9 +101,13 @@ text = st.text_area(
     key="task_input",
 )
 if st.button("작업 순서 알아보기", type="primary", key="explain_task"):
+    st.session_state.pop("task_answer", None)
     if not text.strip():
         st.info("입력 칸이 비어 있습니다. 내용을 적은 뒤 다시 누릅니다.")  # 빈 입력은 호출하지 않습니다
     else:
         answer = run_feature(feature_1, text)
         if answer:
-            st.markdown(answer)
+            st.session_state["task_answer"] = answer
+
+if st.session_state.get("task_answer"):
+    st.markdown(st.session_state["task_answer"])

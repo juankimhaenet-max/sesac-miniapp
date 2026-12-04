@@ -58,6 +58,57 @@ class FeatureOneTests(unittest.TestCase):
             self.assertFalse(at.exception)
             self.assertIn("연결", at.error[0].value)
 
+    def test_answer_survives_rerun_and_new_answer_replaces_it(self):
+        first = "### 첫 설명\n```bash\ngit status\n```"
+        second = "### 새 설명\n```bash\ngit switch -c practice\n```"
+        responses = [{"choices": [{"message": {"content": value}}]} for value in (first, second)]
+        with patch("solar.chat", side_effect=responses) as chat:
+            at = AppTest.from_file(APP).run()
+            at.text_area[0].set_value(TASK)
+            at.button[0].click().run()
+            at.run()
+            self.assertIn(first, [item.value for item in at.markdown])
+            at.text_area[0].set_value("새 브랜치를 만들고 싶어요.").run()
+            self.assertIn(first, [item.value for item in at.markdown])
+            at.button[0].click().run()
+            at.run()
+            self.assertFalse(at.exception)
+            displayed = [item.value for item in at.markdown]
+            self.assertIn(second, displayed)
+            self.assertNotIn(first, displayed)
+            self.assertEqual(chat.call_count, 2)
+
+    def test_blank_submit_clears_saved_answer_without_another_call(self):
+        reply = "### 작업 설명\n변경 사항을 확인합니다."
+        for value in ("", "   \n "):
+            with self.subTest(value=value), patch(
+                "solar.chat", return_value={"choices": [{"message": {"content": reply}}]}
+            ) as chat:
+                at = AppTest.from_file(APP).run()
+                at.text_area[0].set_value(TASK)
+                at.button[0].click().run()
+                at.text_area[0].set_value(value)
+                at.button[0].click().run()
+                self.assertTrue(at.info)
+                self.assertNotIn(reply, [item.value for item in at.markdown])
+                at.run()
+                self.assertNotIn(reply, [item.value for item in at.markdown])
+                self.assertEqual(chat.call_count, 1)
+
+    def test_failed_new_request_does_not_restore_old_answer(self):
+        old = "### 이전 답변\n기존 작업 설명"
+        with patch("solar.chat", side_effect=[
+            {"choices": [{"message": {"content": old}}]}, requests.ConnectionError()
+        ]):
+            at = AppTest.from_file(APP).run()
+            at.text_area[0].set_value(TASK)
+            at.button[0].click().run()
+            at.text_area[0].set_value("새 브랜치를 만들고 싶어요.")
+            at.button[0].click().run()
+            self.assertTrue(at.error)
+            at.run()
+            self.assertNotIn(old, [item.value for item in at.markdown])
+
 
 if __name__ == "__main__":
     unittest.main()
