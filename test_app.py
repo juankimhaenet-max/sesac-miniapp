@@ -33,16 +33,16 @@ class FeatureOneTests(unittest.TestCase):
         at = AppTest.from_file(APP).run()
         self.assertFalse(at.exception)
         self.assertIn("깃허브", at.title[0].value)
-        self.assertIn("작업", at.text_area[0].label)
-        self.assertIn("순서", at.button[0].label)
+        self.assertIn("작업", at.text_area(key="task_input").label)
+        self.assertIn("순서", at.button(key="explain_task").label)
 
     def test_blank_and_whitespace_do_not_call_solar(self):
         with patch("solar.chat") as chat:
             at = AppTest.from_file(APP).run()
             for value in ("", "   \n "):
                 with self.subTest(value=value):
-                    at.text_area[0].set_value(value)
-                    at.button[0].click().run()
+                    at.text_area(key="task_input").set_value(value)
+                    at.button(key="explain_task").click().run()
                     self.assertFalse(at.exception)
                     self.assertTrue(at.info)
             chat.assert_not_called()
@@ -51,19 +51,19 @@ class FeatureOneTests(unittest.TestCase):
         reply = "### 사용 순서\n1. 변경 확인\n2. 스테이징\n3. 커밋\n4. 푸시"
         with patch("solar.chat", return_value={"choices": [{"message": {"content": reply}}]}):
             at = AppTest.from_file(APP).run()
-            at.text_area[0].set_value(TASK)
-            at.button[0].click().run()
+            at.text_area(key="task_input").set_value(TASK)
+            at.button(key="explain_task").click().run()
             self.assertFalse(at.exception)
             self.assertIn(reply, [item.value for item in at.markdown])
-            at.text_area[0].set_value("")
-            at.button[0].click().run()
+            at.text_area(key="task_input").set_value("")
+            at.button(key="explain_task").click().run()
             self.assertNotIn(reply, [item.value for item in at.markdown])
 
     def test_api_failure_shows_korean_error(self):
         with patch("solar.chat", side_effect=requests.ConnectionError()):
             at = AppTest.from_file(APP).run()
-            at.text_area[0].set_value(TASK)
-            at.button[0].click().run()
+            at.text_area(key="task_input").set_value(TASK)
+            at.button(key="explain_task").click().run()
             self.assertFalse(at.exception)
             self.assertIn("연결", at.error[0].value)
 
@@ -73,13 +73,13 @@ class FeatureOneTests(unittest.TestCase):
         responses = [{"choices": [{"message": {"content": value}}]} for value in (first, second)]
         with patch("solar.chat", side_effect=responses) as chat:
             at = AppTest.from_file(APP).run()
-            at.text_area[0].set_value(TASK)
-            at.button[0].click().run()
+            at.text_area(key="task_input").set_value(TASK)
+            at.button(key="explain_task").click().run()
             at.run()
             self.assertIn(first, [item.value for item in at.markdown])
-            at.text_area[0].set_value("새 브랜치를 만들고 싶어요.").run()
+            at.text_area(key="task_input").set_value("새 브랜치를 만들고 싶어요.").run()
             self.assertIn(first, [item.value for item in at.markdown])
-            at.button[0].click().run()
+            at.button(key="explain_task").click().run()
             at.run()
             self.assertFalse(at.exception)
             displayed = [item.value for item in at.markdown]
@@ -94,10 +94,10 @@ class FeatureOneTests(unittest.TestCase):
                 "solar.chat", return_value={"choices": [{"message": {"content": reply}}]}
             ) as chat:
                 at = AppTest.from_file(APP).run()
-                at.text_area[0].set_value(TASK)
-                at.button[0].click().run()
-                at.text_area[0].set_value(value)
-                at.button[0].click().run()
+                at.text_area(key="task_input").set_value(TASK)
+                at.button(key="explain_task").click().run()
+                at.text_area(key="task_input").set_value(value)
+                at.button(key="explain_task").click().run()
                 self.assertTrue(at.info)
                 self.assertNotIn(reply, [item.value for item in at.markdown])
                 at.run()
@@ -110,10 +110,10 @@ class FeatureOneTests(unittest.TestCase):
             {"choices": [{"message": {"content": old}}]}, requests.ConnectionError()
         ]):
             at = AppTest.from_file(APP).run()
-            at.text_area[0].set_value(TASK)
-            at.button[0].click().run()
-            at.text_area[0].set_value("새 브랜치를 만들고 싶어요.")
-            at.button[0].click().run()
+            at.text_area(key="task_input").set_value(TASK)
+            at.button(key="explain_task").click().run()
+            at.text_area(key="task_input").set_value("새 브랜치를 만들고 싶어요.")
+            at.button(key="explain_task").click().run()
             self.assertTrue(at.error)
             at.run()
             self.assertNotIn(old, [item.value for item in at.markdown])
@@ -138,19 +138,20 @@ class FeatureTwoTests(unittest.TestCase):
             at = AppTest.from_file(APP).run()
             at.text_area(key="task_input").set_value(TASK)
             at.button(key="explain_task").click().run()
+            at.radio(key="learning_mode").set_value("명령어 해설").run()
             at.text_area(key="command_input").set_value("  git add .  ")
             at.button(key="explain_command").click().run()
             self.assertEqual(chat.call_args.args[0][1]["content"], "git add .")
             at.run()
             displayed = [item.value for item in at.markdown]
-            self.assertIn(task_reply, displayed)
+            self.assertEqual(at.session_state["task_answer"], task_reply)
             self.assertIn(command_reply, displayed)
             at.text_area(key="command_input").set_value("git status")
             at.button(key="explain_command").click().run()
             at.run()
             displayed = [item.value for item in at.markdown]
             self.assertFalse(at.exception)
-            self.assertIn(task_reply, displayed)
+            self.assertEqual(at.session_state["task_answer"], task_reply)
             self.assertIn(new_reply, displayed)
             self.assertNotIn(command_reply, displayed)
             self.assertEqual(chat.call_count, 3)
@@ -162,6 +163,7 @@ class FeatureTwoTests(unittest.TestCase):
                 "choices": [{"message": {"content": reply}}]
             }) as chat:
                 at = AppTest.from_file(APP).run()
+                at.radio(key="learning_mode").set_value("명령어 해설").run()
                 at.text_area(key="command_input").set_value("git add .")
                 at.button(key="explain_command").click().run()
                 at.text_area(key="command_input").set_value(value)
@@ -177,6 +179,7 @@ class FeatureTwoTests(unittest.TestCase):
             {"choices": [{"message": {"content": reply}}]}, requests.ConnectionError()
         ]):
             at = AppTest.from_file(APP).run()
+            at.radio(key="learning_mode").set_value("명령어 해설").run()
             at.text_area(key="command_input").set_value("git add .")
             at.button(key="explain_command").click().run()
             at.button(key="explain_command").click().run()

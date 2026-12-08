@@ -1,13 +1,16 @@
 # 미니 앱: Streamlit 화면 하나에 Solar 호출을 이은 앱입니다.
 # 실행: uv run streamlit run app.py
 # "바꿀 자리" 주석 세 곳을 내 주제에 맞게 바꿉니다.
+import base64
 import os
+from pathlib import Path
 
 import requests
 import streamlit as st
 from dotenv import load_dotenv
 
 from solar import chat
+from desk_layout import answer_sections, markdown_pages
 
 # 바꿀 자리: SYSTEM_PROMPT 와 생성 파라미터
 SYSTEM_PROMPT = """너는 Git과 GitHub가 낯선 입문자에게 작업 방법을 알려 주는 한국어 도우미다.
@@ -126,48 +129,95 @@ def run_feature(feature, *inputs):
     return None
 
 
+def asset_uri(name):
+    data = (Path(__file__).parent / "assets" / name).read_bytes()
+    return "data:image/svg+xml;base64," + base64.b64encode(data).decode("ascii")
+
+
+def use_example(key, value):
+    st.session_state[key] = value
+
+
+def turn_page(key, direction):
+    st.session_state[key] = st.session_state.get(key, 0) + direction
+
+
 load_dotenv(".env", override=True)  # 화면을 다시 그릴 때마다 .env 를 다시 읽습니다
 
 # 바꿀 자리: 화면 글(탭 제목, 제목, 설명, 입력 칸 이름, 버튼 글자, 안내 문장)
-st.set_page_config(page_title="깃허브 쉽게 배우기 Tool")
-st.title("깃허브 쉽게 배우기 Tool")
-st.markdown("하고 싶은 Git·GitHub 작업을 입력하면 사용 순서와 원리를 쉬운 비유와 예시로 설명합니다.")
-if not os.getenv("UPSTAGE_API_KEY"):
-    st.warning("API 키가 없습니다. " + KEY_HELP)
+st.set_page_config(page_title="깃허브 쉽게 배우기 Tool", page_icon="🟠", layout="wide")
+st.html("<style>" + (Path(__file__).parent / "assets" / "desk.css").read_text(encoding="utf-8") + "</style>")
 
-text = st.text_area(
-    "하고 싶은 Git·GitHub 작업",
-    placeholder="예: GitHub에 연결된 프로젝트에서 README.md를 수정했어요. 수정 내용을 올리고 싶어요.",
-    key="task_input",
-)
-if st.button("작업 순서 알아보기", type="primary", key="explain_task"):
-    st.session_state.pop("task_answer", None)
-    if not text.strip():
-        st.info("입력 칸이 비어 있습니다. 내용을 적은 뒤 다시 누릅니다.")  # 빈 입력은 호출하지 않습니다
-    else:
-        answer = run_feature(feature_1, text)
+with st.sidebar:
+    st.html(f'<div class="desk-brand"><img src="{asset_uri("git.svg")}" alt="Git"><strong>Git 쉽게 배우기<br><small>깃허브 쉽게 배우기 Tool</small></strong></div>')
+    mode = st.radio("학습 도구", ["작업 순서", "명령어 해설"], key="learning_mode")
+    st.caption("어려운 명령어도, 낯선 작업도\n쉬운 말로 하나씩 이해하세요.")
+    with st.container(key="rail_footer"):
+        st.html(f'<div class="desk-sign"><img style="filter:invert(1)" src="{asset_uri("github.svg")}" alt="GitHub"><span>Git · GitHub 학습 도우미<br>먼저 이해하고 실행하세요.</span></div>')
+
+is_task = mode == "작업 순서"
+prefix = "task" if is_task else "command"
+input_key = f"{prefix}_input"
+answer_key = f"{prefix}_answer"
+page_key = f"{prefix}_page"
+section_key = f"{prefix}_section"
+
+with st.container(key="desk", gap="small"):
+    st.html('<p class="desk-eyebrow">나만의 Git 작업대</p>')
+    st.title("깃허브 쉽게 배우기 Tool")
+    st.caption("코드 옆에서 바로 이해하기. 왼쪽에 질문하고, 오른쪽에서 설명을 확인하세요.")
+    if not os.getenv("UPSTAGE_API_KEY"):
+        st.warning("API 키가 없습니다. " + KEY_HELP)
+
+    question, explanation = st.columns([0.9, 1.2], gap="medium")
+    with question, st.container(key="question_panel", gap="small"):
+        st.subheader("작업 순서 알아보기" if is_task else "Git 명령어 알아보기")
+        text = st.text_area(
+            "하고 싶은 Git·GitHub 작업" if is_task else "설명할 Git 명령어",
+            placeholder="README.md 수정 내용을 GitHub에 올리고 싶어요." if is_task else "git add .",
+            height=180, key=input_key, persist_state="session",
+        ) or ""
+        examples = ["GitHub에 처음 프로젝트를 올리고 싶어요.", "새 브랜치를 만들고 싶어요."] if is_task else ["git add .", "git status --short"]
+        labels = ["처음 올리기", "브랜치 만들기"] if is_task else examples
+        with st.container(horizontal=True, gap="small"):
+            for index, (label, value) in enumerate(zip(labels, examples)):
+                st.button(label, key=f"{prefix}_example_{index}", on_click=use_example, args=(input_key, value))
+        if st.button("작업 순서 알아보기" if is_task else "명령어 설명 보기", type="primary", width="stretch", key="explain_task" if is_task else "explain_command"):
+            st.session_state.pop(answer_key, None)
+            st.session_state.pop(section_key, None)
+            st.session_state[page_key] = 0
+            if not text.strip():
+                st.info("입력 칸이 비어 있습니다. " + ("내용을" if is_task else "Git 명령어를") + " 적은 뒤 다시 누릅니다.")
+            else:
+                answer = run_feature(feature_1 if is_task else feature_2, text)
+                if answer:
+                    st.session_state[answer_key] = answer
+        st.caption("명령어를 실제로 실행하지 않고 설명만 제공합니다.")
+
+    with explanation, st.container(key="answer_panel", gap="small"):
+        st.subheader("작업 순서와 원리" if is_task else "명령어의 의미와 변화")
+        answer = st.session_state.get(answer_key, "")
         if answer:
-            st.session_state["task_answer"] = answer
-
-if st.session_state.get("task_answer"):
-    st.markdown(st.session_state["task_answer"])
-
-st.divider()
-st.header("Git 명령어 알아보기")
-st.markdown("Git 명령어를 입력하면 의미와 실행 후 달라지는 점을 쉬운 비유와 예시로 설명합니다.")
-command = st.text_area(
-    "설명할 Git 명령어",
-    placeholder="예: git add .",
-    key="command_input",
-)
-if st.button("명령어 설명 보기", key="explain_command"):
-    st.session_state.pop("command_answer", None)
-    if not command.strip():
-        st.info("입력 칸이 비어 있습니다. Git 명령어를 적은 뒤 다시 누릅니다.")
-    else:
-        command_answer = run_feature(feature_2, command)
-        if command_answer:
-            st.session_state["command_answer"] = command_answer
-
-if st.session_state.get("command_answer"):
-    st.markdown(st.session_state["command_answer"])
+            sections = answer_sections(answer)
+            selected = st.selectbox(
+                "설명 항목", list(range(len(sections))),
+                format_func=lambda i: sections[i][0], key=section_key,
+                on_change=use_example, args=(page_key, 0),
+                label_visibility="collapsed", persist_state="session",
+            )
+            pages = markdown_pages(sections[selected][1])
+            page = min(max(st.session_state.get(page_key, 0), 0), len(pages) - 1)
+            st.session_state[page_key] = page
+            with st.container(key="answer_text"):
+                st.markdown(pages[page])
+            previous, counter, following = st.columns([1, 1, 1])
+            previous.button("이전", key=f"{prefix}_previous", disabled=page == 0, on_click=turn_page, args=(page_key, -1), width="stretch")
+            with counter, st.container(key="page_counter"):
+                st.caption(f"{page + 1} / {len(pages)} 페이지")
+            following.button("다음", key=f"{prefix}_next", disabled=page == len(pages) - 1, on_click=turn_page, args=(page_key, 1), width="stretch")
+            st.download_button("전체 답변 저장", answer, file_name="git-explanation.md", mime="text/markdown", key=f"{prefix}_download", on_click="ignore")
+        else:
+            with st.container(key="answer_text"):
+                st.html('<div class="desk-empty"><span class="desk-empty-code">&gt;_</span><strong>질문은 왼쪽에, 이해는 여기서.</strong><p>작업이나 명령어를 입력해 주세요.<br>순서와 원리를 비유·예시와 함께 알려드릴게요.</p></div>')
+            st.caption("긴 설명은 항목을 고르고 페이지를 넘겨 읽을 수 있어요.")
+    st.html('<p class="desk-footer">Git의 기록은 차근차근. 내 이해도 차근차근.</p>')
