@@ -114,3 +114,4 @@ Codex 가 파일을 바꿀 때마다 아래 표에 한 줄씩 더합니다(AGENT
 | 2026-12-08 | 메인 중복 제목 제거, 움직이는 GitHub 로고, 화면 약 125% 확대 | app.py, assets/desk.css, .streamlit/config.toml, test_app.py, README.md | 제목을 사이드바로 모으고 고양이 로고 애니메이션 및 큰 글자·컨트롤 적용, 모션 줄이기 설정 지원 |
 | 2026-12-08 | 핵심 설명을 가급적 1페이지, 길어도 1~2페이지로 간결하게 정리 | app.py, desk_layout.py, test_desk_layout.py, README.md | 핵심 항목의 길이와 중복 설명을 제한하고 명령어 의미·변화를 통합, 과도한 목록 페이지 분할 완화 및 짧은 답변 회귀 검사 |
 | 2026-12-08 | 설명 3개를 카드로 동시에 표시하고 질문 영역 폭을 절반으로 축소 | app.py, assets/desk.css, test_app.py, README.md | 항목 선택·페이지 전환을 제거하고 답변 카드 3개를 세로로 배치, 질문 열을 절반으로 줄여 답변 공간 확보 |
+| 2026-12-08 | 첨부 심볼을 원형 테두리로 정리해 사이드바 상단 중앙 배치 및 폭 축소 | app.py, assets/desk.css, assets/learning-symbol.png, README.md | 원본 심볼을 원형 배지로 표시하고 제목 중앙 정렬, 사이드바 폭을 240px에서 200px로 축소 |

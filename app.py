@@ -110,7 +110,8 @@ def run_feature(feature, *inputs):
 
 def asset_uri(name):
     data = (Path(__file__).parent / "assets" / name).read_bytes()
-    return "data:image/svg+xml;base64," + base64.b64encode(data).decode("ascii")
+    media_type = "image/png" if name.endswith(".png") else "image/svg+xml"
+    return f"data:{media_type};base64," + base64.b64encode(data).decode("ascii")
 
 
 def use_example(key, value):
@@ -124,7 +125,7 @@ st.set_page_config(page_title="깃허브 쉽게 배우기 Tool", page_icon="🟠
 st.html("<style>" + (Path(__file__).parent / "assets" / "desk.css").read_text(encoding="utf-8") + "</style>")
 
 with st.sidebar:
-    st.html(f'<div class="desk-brand"><div class="desk-cat"><img src="{asset_uri("github.svg")}" alt="움직이는 GitHub 고양이"></div><strong>깃허브 쉽게 배우기<br><small>Tool</small></strong></div>')
+    st.html(f'<div class="desk-brand"><div class="desk-cat"><img src="{asset_uri("learning-symbol.png")}" alt="Git 학습 계단과 고양이 심볼"></div><strong>깃허브 쉽게 배우기<br><small>Tool</small></strong></div>')
     mode = st.radio("학습 도구", ["작업 순서", "명령어 해설"], key="learning_mode")
     st.caption("어려운 명령어도, 낯선 작업도\n쉬운 말로 하나씩 이해하세요.")
     with st.container(key="rail_footer"):
