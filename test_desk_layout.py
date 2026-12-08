@@ -30,6 +30,22 @@ class AnswerLayoutTests(unittest.TestCase):
         answer = '### 설명\n짧은 답변입니다.'
         self.assertEqual(markdown_pages(answer), [answer])
 
+    def test_compact_task_explanation_fits_one_page(self):
+        answer = ('### 사용 순서와 원리\n'
+                  '1. 확인: 바뀐 파일을 살핍니다.\n'
+                  '2. 준비: 이번에 기록할 변경을 고릅니다.\n'
+                  '3. 커밋: 내 컴퓨터에 기록합니다.\n'
+                  '4. 푸시: GitHub에 올립니다.')
+        self.assertEqual(len(markdown_pages(answer, budget=12)), 1)
+
+    def test_compact_command_meaning_and_changes_fit_two_pages(self):
+        answer = ('### 명령어의 의미와 변화\n'
+                  '- add는 변경을 스테이징하고 .은 현재·하위 폴더를 뜻합니다.\n'
+                  '- 새 파일·수정·삭제가 준비되며 무시된 새 파일은 제외합니다.\n'
+                  '- 실제 파일과 로컬 기록, 원격은 그대로입니다.\n'
+                  '- 커밋과 GitHub 업로드는 별도 명령이 필요합니다.')
+        self.assertLessEqual(len(markdown_pages(answer, budget=12)), 2)
+
 
 if __name__ == '__main__':
     unittest.main()

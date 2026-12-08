@@ -29,14 +29,23 @@ def _visual_lines(line: str, width: int = 42) -> list[str]:
     # 한글의 표시 폭을 고려합니다. 원문의 문자는 지우지 않습니다.
     parts = []
     start = 0
-    used = 0
-    for index, char in enumerate(line):
-        size = 2 if unicodedata.east_asian_width(char) in ('W', 'F') else 1
-        if used + size > width:
-            parts.append(line[start:index])
-            start, used = index, 0
-        used += size
-    parts.append(line[start:])
+    while start < len(line):
+        used = 0
+        end = start
+        while end < len(line):
+            size = 2 if unicodedata.east_asian_width(line[end]) in ('W', 'F') else 1
+            if used + size > width:
+                break
+            used += size
+            end += 1
+        if end < len(line):
+            space = line.rfind(' ', start, end)
+            if space > start:
+                end = space + 1
+        parts.append(line[start:end])
+        start = end
+    if not parts:
+        parts.append('')
     return parts
 
 
@@ -67,7 +76,8 @@ def markdown_pages(markdown: str, budget: int = 10) -> list[str]:
             continue
         # 명령어 원문은 유지하고 코드의 줄바꿈은 화면에서 처리합니다.
         parts = [line] if fence else _visual_lines(line)
-        extra = 1 if not fence and (line.startswith('#') or re.match(r'^\s*(?:[-*]|\d+[.)])\s', line)) else 0
+        # 목록 한 줄을 두 줄로 과대 계산하지 않습니다.
+        extra = 1 if not fence and line.startswith('#') else 0
         for index, part in enumerate(parts):
             cost = len(_visual_lines(part)) if fence else 1 + (extra if index == 0 else 0)
             if used + cost > budget:

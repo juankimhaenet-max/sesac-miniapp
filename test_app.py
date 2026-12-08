@@ -32,7 +32,7 @@ class FeatureOneTests(unittest.TestCase):
     def test_task_screen_opens(self):
         at = AppTest.from_file(APP).run()
         self.assertFalse(at.exception)
-        self.assertIn("깃허브", at.title[0].value)
+        self.assertIn("작업 순서", at.subheader[0].value)
         self.assertIn("작업", at.text_area(key="task_input").label)
         self.assertIn("순서", at.button(key="explain_task").label)
 
@@ -54,7 +54,10 @@ class FeatureOneTests(unittest.TestCase):
             at.text_area(key="task_input").set_value(TASK)
             at.button(key="explain_task").click().run()
             self.assertFalse(at.exception)
-            self.assertIn(reply, [item.value for item in at.markdown])
+            self.assertEqual(at.session_state['task_answer'], reply)
+            shown = [item.value for item in at.markdown]
+            for step in ('변경 확인', '스테이징', '커밋', '푸시'):
+                self.assertIn(step, '\n'.join(shown))
             at.text_area(key="task_input").set_value("")
             at.button(key="explain_task").click().run()
             self.assertNotIn(reply, [item.value for item in at.markdown])
@@ -155,6 +158,27 @@ class FeatureTwoTests(unittest.TestCase):
             self.assertIn(new_reply, displayed)
             self.assertNotIn(command_reply, displayed)
             self.assertEqual(chat.call_count, 3)
+            at.radio(key="learning_mode").set_value("작업 순서").run()
+            self.assertEqual(at.text_area(key="task_input").value, TASK)
+            self.assertIn(task_reply, [item.value for item in at.markdown])
+            at.radio(key="learning_mode").set_value("명령어 해설").run()
+            self.assertEqual(at.text_area(key="command_input").value, "git status")
+            self.assertIn(new_reply, [item.value for item in at.markdown])
+
+    def test_three_answer_cards_are_visible_together_without_extra_api_calls(self):
+        reply = '### 사용 순서와 원리\n변경을 확인합니다.\n### 쉬운 비유\n상자에 담습니다.\n### 따라 해 볼 예시\n```bash\ngit status\n```'
+        with patch("solar.chat", return_value={"choices": [{"message": {"content": reply}}]}) as chat:
+            at = AppTest.from_file(APP).run()
+            at.text_area(key="task_input").set_value(TASK)
+            at.button(key="explain_task").click().run()
+            displayed = '\n'.join(item.value for item in at.markdown)
+            for title in ('사용 순서와 원리', '쉬운 비유', '따라 해 볼 예시'):
+                self.assertIn(title, displayed)
+            self.assertIn('git status', displayed)
+            self.assertFalse(at.selectbox)
+            self.assertEqual(at.session_state['task_answer'], reply)
+            at.run()
+            self.assertEqual(chat.call_count, 1)
 
     def test_blank_command_clears_its_answer_without_calling_solar(self):
         reply = "### 명령어 설명\n현재 폴더의 변경을 스테이징합니다."

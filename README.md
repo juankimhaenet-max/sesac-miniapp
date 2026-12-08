@@ -111,3 +111,6 @@ Codex 가 파일을 바꿀 때마다 아래 표에 한 줄씩 더합니다(AGENT
 | 2026-12-04 | 요구사항의 입력으로 기능 함수를 직접 호출하고 Solar 판정 표를 출력·누적 기록 | test_app.py, test_log.md, README.md | 빈 입력을 제외한 3개 입력의 자동 판정 실행과 한국 시각을 포함한 로그 추가, README에는 수정 이력만 기록 |
 | 2026-12-04 | Vercel에 배포하고 접속 링크 제공 | main.py, pyproject.toml, .vercelignore, README.md | 기존 화면을 유지하는 ASGI 진입점과 배포 설정 추가, 비밀정보와 테스트 파일 배포 제외 |
 | 2026-12-08 | 코드 데스크 디자인을 적용하고 한 화면에서 입력과 답변 확인 | app.py, desk_layout.py, assets/, .streamlit/config.toml, test_app.py, test_desk_layout.py, README.md | 어두운 작업대와 기능 선택 메뉴, 나란한 입력·답변 배치, 긴 답변의 항목·페이지 전환과 원문 저장 추가, 기존 기능 회귀 검사 |
+| 2026-12-08 | 메인 중복 제목 제거, 움직이는 GitHub 로고, 화면 약 125% 확대 | app.py, assets/desk.css, .streamlit/config.toml, test_app.py, README.md | 제목을 사이드바로 모으고 고양이 로고 애니메이션 및 큰 글자·컨트롤 적용, 모션 줄이기 설정 지원 |
+| 2026-12-08 | 핵심 설명을 가급적 1페이지, 길어도 1~2페이지로 간결하게 정리 | app.py, desk_layout.py, test_desk_layout.py, README.md | 핵심 항목의 길이와 중복 설명을 제한하고 명령어 의미·변화를 통합, 과도한 목록 페이지 분할 완화 및 짧은 답변 회귀 검사 |
+| 2026-12-08 | 설명 3개를 카드로 동시에 표시하고 질문 영역 폭을 절반으로 축소 | app.py, assets/desk.css, test_app.py, README.md | 항목 선택·페이지 전환을 제거하고 답변 카드 3개를 세로로 배치, 질문 열을 절반으로 줄여 답변 공간 확보 |
