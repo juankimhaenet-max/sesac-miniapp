@@ -1,3 +1,4 @@
+from tempfile import TemporaryDirectory
 import ast
 import json
 import os
@@ -21,6 +22,11 @@ TASK = "이미 GitHub 저장소에 연결된 프로젝트의 README.md 수정 �
 
 class FeatureOneTests(unittest.TestCase):
     def setUp(self):
+        cache_dir = TemporaryDirectory()
+        self.addCleanup(cache_dir.cleanup)
+        cache_env = patch.dict("os.environ", {"LEARNING_LOCAL_MODE": "true", "LEARNING_CACHE_DB": str(Path(cache_dir.name) / "learning.sqlite3")})
+        cache_env.start()
+        self.addCleanup(cache_env.stop)
         # 실제 키 파일과 외부 API를 사용하지 않고 화면 동작을 검증합니다.
         env = patch.dict("os.environ", {"UPSTAGE_API_KEY": "test-key"})
         dotenv = patch("dotenv.load_dotenv")
@@ -29,8 +35,17 @@ class FeatureOneTests(unittest.TestCase):
         self.addCleanup(env.stop)
         self.addCleanup(dotenv.stop)
 
+    def test_python_menu_is_first_and_does_not_call_solar(self):
+        with patch("solar.chat") as chat:
+            at = AppTest.from_file(APP).run()
+            self.assertFalse(at.exception)
+            self.assertEqual(at.radio(key="learning_mode").options, ["파이썬", "git,github 작업순서", "git 명령어"])
+            self.assertEqual(at.radio(key="learning_mode").value, "파이썬")
+            self.assertEqual(at.text_area(key="python_input").label, "파이썬 코드 또는 키워드")
+            chat.assert_not_called()
+
     def test_task_screen_opens(self):
-        at = AppTest.from_file(APP).run()
+        at = AppTest.from_file(APP).run().radio(key="learning_mode").set_value("git,github 작업순서").run()
         self.assertFalse(at.exception)
         self.assertIn("작업 순서", at.subheader[0].value)
         self.assertIn("작업", at.text_area(key="task_input").label)
@@ -38,7 +53,7 @@ class FeatureOneTests(unittest.TestCase):
 
     def test_blank_and_whitespace_do_not_call_solar(self):
         with patch("solar.chat") as chat:
-            at = AppTest.from_file(APP).run()
+            at = AppTest.from_file(APP).run().radio(key="learning_mode").set_value("git,github 작업순서").run()
             for value in ("", "   \n "):
                 with self.subTest(value=value):
                     at.text_area(key="task_input").set_value(value)
@@ -50,7 +65,7 @@ class FeatureOneTests(unittest.TestCase):
     def test_task_result_is_displayed_and_old_result_clears_on_blank(self):
         reply = "### 사용 순서\n1. 변경 확인\n2. 스테이징\n3. 커밋\n4. 푸시"
         with patch("solar.chat", return_value={"choices": [{"message": {"content": reply}}]}):
-            at = AppTest.from_file(APP).run()
+            at = AppTest.from_file(APP).run().radio(key="learning_mode").set_value("git,github 작업순서").run()
             at.text_area(key="task_input").set_value(TASK)
             at.button(key="explain_task").click().run()
             self.assertFalse(at.exception)
@@ -64,7 +79,7 @@ class FeatureOneTests(unittest.TestCase):
 
     def test_api_failure_shows_korean_error(self):
         with patch("solar.chat", side_effect=requests.ConnectionError()):
-            at = AppTest.from_file(APP).run()
+            at = AppTest.from_file(APP).run().radio(key="learning_mode").set_value("git,github 작업순서").run()
             at.text_area(key="task_input").set_value(TASK)
             at.button(key="explain_task").click().run()
             self.assertFalse(at.exception)
@@ -75,7 +90,7 @@ class FeatureOneTests(unittest.TestCase):
         second = "### 새 설명\n```bash\ngit switch -c practice\n```"
         responses = [{"choices": [{"message": {"content": value}}]} for value in (first, second)]
         with patch("solar.chat", side_effect=responses) as chat:
-            at = AppTest.from_file(APP).run()
+            at = AppTest.from_file(APP).run().radio(key="learning_mode").set_value("git,github 작업순서").run()
             at.text_area(key="task_input").set_value(TASK)
             at.button(key="explain_task").click().run()
             at.run()
@@ -96,7 +111,7 @@ class FeatureOneTests(unittest.TestCase):
             with self.subTest(value=value), patch(
                 "solar.chat", return_value={"choices": [{"message": {"content": reply}}]}
             ) as chat:
-                at = AppTest.from_file(APP).run()
+                at = AppTest.from_file(APP).run().radio(key="learning_mode").set_value("git,github 작업순서").run()
                 at.text_area(key="task_input").set_value(TASK)
                 at.button(key="explain_task").click().run()
                 at.text_area(key="task_input").set_value(value)
@@ -105,14 +120,14 @@ class FeatureOneTests(unittest.TestCase):
                 self.assertNotIn(reply, [item.value for item in at.markdown])
                 at.run()
                 self.assertNotIn(reply, [item.value for item in at.markdown])
-                self.assertEqual(chat.call_count, 1)
+                self.assertLessEqual(chat.call_count, 1)
 
     def test_failed_new_request_does_not_restore_old_answer(self):
         old = "### 이전 답변\n기존 작업 설명"
         with patch("solar.chat", side_effect=[
             {"choices": [{"message": {"content": old}}]}, requests.ConnectionError()
         ]):
-            at = AppTest.from_file(APP).run()
+            at = AppTest.from_file(APP).run().radio(key="learning_mode").set_value("git,github 작업순서").run()
             at.text_area(key="task_input").set_value(TASK)
             at.button(key="explain_task").click().run()
             at.text_area(key="task_input").set_value("새 브랜치를 만들고 싶어요.")
@@ -124,6 +139,11 @@ class FeatureOneTests(unittest.TestCase):
 
 class FeatureTwoTests(unittest.TestCase):
     def setUp(self):
+        cache_dir = TemporaryDirectory()
+        self.addCleanup(cache_dir.cleanup)
+        cache_env = patch.dict("os.environ", {"LEARNING_LOCAL_MODE": "true", "LEARNING_CACHE_DB": str(Path(cache_dir.name) / "learning.sqlite3")})
+        cache_env.start()
+        self.addCleanup(cache_env.stop)
         env = patch.dict("os.environ", {"UPSTAGE_API_KEY": "test-key"})
         dotenv = patch("dotenv.load_dotenv")
         env.start()
@@ -138,10 +158,10 @@ class FeatureTwoTests(unittest.TestCase):
         responses = [{"choices": [{"message": {"content": value}}]}
                      for value in (task_reply, command_reply, new_reply)]
         with patch("solar.chat", side_effect=responses) as chat:
-            at = AppTest.from_file(APP).run()
+            at = AppTest.from_file(APP).run().radio(key="learning_mode").set_value("git,github 작업순서").run()
             at.text_area(key="task_input").set_value(TASK)
             at.button(key="explain_task").click().run()
-            at.radio(key="learning_mode").set_value("명령어 해설").run()
+            at.radio(key="learning_mode").set_value("git 명령어").run()
             at.text_area(key="command_input").set_value("  git add .  ")
             at.button(key="explain_command").click().run()
             self.assertEqual(chat.call_args.args[0][1]["content"], "git add .")
@@ -158,17 +178,17 @@ class FeatureTwoTests(unittest.TestCase):
             self.assertIn(new_reply, displayed)
             self.assertNotIn(command_reply, displayed)
             self.assertEqual(chat.call_count, 3)
-            at.radio(key="learning_mode").set_value("작업 순서").run()
+            at.radio(key="learning_mode").set_value("git,github 작업순서").run()
             self.assertEqual(at.text_area(key="task_input").value, TASK)
             self.assertIn(task_reply, [item.value for item in at.markdown])
-            at.radio(key="learning_mode").set_value("명령어 해설").run()
+            at.radio(key="learning_mode").set_value("git 명령어").run()
             self.assertEqual(at.text_area(key="command_input").value, "git status")
             self.assertIn(new_reply, [item.value for item in at.markdown])
 
     def test_three_answer_cards_are_visible_together_without_extra_api_calls(self):
         reply = '### 사용 순서와 원리\n변경을 확인합니다.\n### 쉬운 비유\n상자에 담습니다.\n### 따라 해 볼 예시\n```bash\ngit status\n```'
         with patch("solar.chat", return_value={"choices": [{"message": {"content": reply}}]}) as chat:
-            at = AppTest.from_file(APP).run()
+            at = AppTest.from_file(APP).run().radio(key="learning_mode").set_value("git,github 작업순서").run()
             at.text_area(key="task_input").set_value(TASK)
             at.button(key="explain_task").click().run()
             displayed = '\n'.join(item.value for item in at.markdown)
@@ -186,8 +206,8 @@ class FeatureTwoTests(unittest.TestCase):
             with self.subTest(value=value), patch("solar.chat", return_value={
                 "choices": [{"message": {"content": reply}}]
             }) as chat:
-                at = AppTest.from_file(APP).run()
-                at.radio(key="learning_mode").set_value("명령어 해설").run()
+                at = AppTest.from_file(APP).run().radio(key="learning_mode").set_value("git,github 작업순서").run()
+                at.radio(key="learning_mode").set_value("git 명령어").run()
                 at.text_area(key="command_input").set_value("git add .")
                 at.button(key="explain_command").click().run()
                 at.text_area(key="command_input").set_value(value)
@@ -195,17 +215,18 @@ class FeatureTwoTests(unittest.TestCase):
                 self.assertTrue(at.info)
                 at.run()
                 self.assertNotIn(reply, [item.value for item in at.markdown])
-                self.assertEqual(chat.call_count, 1)
+                self.assertLessEqual(chat.call_count, 1)
 
     def test_command_api_failure_clears_previous_command_answer(self):
         reply = "### 이전 명령어 답변"
         with patch("solar.chat", side_effect=[
             {"choices": [{"message": {"content": reply}}]}, requests.ConnectionError()
         ]):
-            at = AppTest.from_file(APP).run()
-            at.radio(key="learning_mode").set_value("명령어 해설").run()
+            at = AppTest.from_file(APP).run().radio(key="learning_mode").set_value("git,github 작업순서").run()
+            at.radio(key="learning_mode").set_value("git 명령어").run()
             at.text_area(key="command_input").set_value("git add .")
             at.button(key="explain_command").click().run()
+            at.text_area(key="command_input").set_value("git status")
             at.button(key="explain_command").click().run()
             self.assertFalse(at.exception)
             self.assertIn("연결", at.error[0].value)

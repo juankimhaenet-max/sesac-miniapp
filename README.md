@@ -128,3 +128,33 @@ Codex 가 파일을 바꿀 때마다 아래 표에 한 줄씩 더합니다(AGENT
 | 2026-12-08 | 발표 사이트를 Vercel miniapp01_ppt 프로젝트로 배포 | presentation/ | 발표용 정적 파일을 Vercel Production으로 배포 |
 | 2026-12-10 | Context7 최신 문서를 참고해 Solar 호출을 LangChain으로 전환 | solar.py, test_solar.py, pyproject.toml, uv.lock, README.md | ChatUpstage.invoke 사용, 기존 응답 형식·오류 안내 유지 및 연동 테스트 추가 |
 | 2026-12-10 | 향후 기능 개발에도 LangChain 최신 공식 문서를 따르도록 지침 반영 | AGENTS.md, README.md | Context7 문서 확인, 공식 공급자 연동, 의존성 호환성과 관련 테스트 원칙을 앱 전용 개발 지침으로 명시 |
+| 2026-12-10 | 사이드바를 파이썬·git,github 작업순서·git 명령어 순으로 변경 | app.py, test_app.py, README.md | 메뉴 이름과 순서를 변경하고 파이썬은 준비 화면만 추가, 기존 Git 기능 유지 |
+| 2026-12-10 | 파이썬 코드·키워드 해설과 이어서 질문, 클립보드 검색 구현 | app.py, python_helper.py, test_python_helper.py, test_app.py, README.md | 의미·비유·예시 해설과 원본을 유지하는 후속 대화, 버튼 클릭 시 클립보드 검색 및 권한 실패 안내 추가 |
+| 2026-12-10 | 세 기능의 필수 예시와 로컬 검색 기록 보관 | app.py, python_helper.py, learning_examples.py, learning_store.py, test_learning_store.py, test_app.py, test_python_helper.py, .gitignore, .vercelignore, requirements.md, README.md | 분야별 원클릭 예시와 저장한 검색, SQLite 결과 재사용·화면 복원 및 모델·프롬프트 변경 시 무효화 추가 |
+
+## 로컬 학습 기록
+
+- 파이썬은 코드·키워드를 의미, 비유, 사용 예시로 설명하고 같은 코드에 이어서 질문할 수 있습니다. 코드는 직접 실행하지 않으며 출력은 예상값입니다.
+- 클립보드는 ‘복사 내용 붙여넣고 검색하기’를 누를 때만 읽습니다. 검색한 입력은 Solar에 전달됩니다. 권한이 차단되면 입력창에 직접 붙여넣을 수 있습니다.
+- 세 기능에 분야별 필수 예시와 예시 찾기, 저장한 검색 구역이 있습니다. 예시 버튼을 누르면 바로 해설을 요청하거나 저장된 답변을 불러옵니다.
+- 성공한 해설과 마지막 화면·파이썬 대화는 `.local/learning.sqlite3`에 저장합니다. 새 세션에서는 마지막 화면을 복원하고 같은 요청은 API를 다시 호출하지 않습니다. 실패한 요청은 캐시에 저장하지 않습니다.
+- 모델·생성 설정·프롬프트·호출 코드가 바뀌면 이전 버전의 답변을 재사용하지 않습니다.
+- `.local/`은 Git과 Vercel 업로드에서 제외합니다. 로컬 저장은 앱 실행 컴퓨터의 저장소이며, 클라우드에서 사용자별 영구 보관·다른 기기 동기화를 제공하는 로그인 기능은 아직 구현하지 않았습니다.
+- 확인: `uv run python -X utf8 -m unittest test_learning_store test_python_helper test_app test_solar test_desk_layout -q` — 모의 응답 기반 35개 통과. 파이썬 해설과 후속 질문은 실제 Solar 응답도 브라우저에서 확인했습니다.
+
+
+## Google 로그인과 클라우드 학습 기록
+
+기본 실행은 Google 로그인 필수입니다. 로그인 계정의 검색 결과·마지막 화면·파이썬 대화를 Supabase에 보관해 다른 기기에서도 이어서 볼 수 있습니다. 계정 변경 시 화면 상태를 초기화하며, DB 오류 시 로컬 저장으로 전환하지 않습니다. 기존 로컬 기록은 자동 업로드하지 않습니다.
+
+직접 설정할 항목과 확인 절차: [설정 안내](docs/cloud-setup.md). SQL은 `supabase/schema.sql`, 비밀값 없는 양식은 `.streamlit/secrets.example.toml`입니다. 실제 Google/Supabase 비밀값은 Streamlit Secrets에만 넣습니다. 앞선 로컬 저장 설명은 `LEARNING_LOCAL_MODE=true`로 명시한 개발 모드에 적용됩니다.
+
+| 날짜 | 받은 요청 | 바꾼 파일 | 바꾼 내용 |
+|---|---|---|---|
+| 2026-12-10 | Google 로그인과 Supabase 무료 구성으로 계정별 기록 및 기기 간 복원 | learning_auth.py, cloud_store.py, learning_store.py, app.py, python_helper.py, learning_examples.py, test_cloud_learning.py, test_app.py, test_python_helper.py, test_learning_store.py, pyproject.toml, uv.lock, supabase/schema.sql, .streamlit/secrets.example.toml, docs/cloud-setup.md, requirements.md, README.md | 로그인 필수 화면·계정별 저장·세션 격리·DB 장애 시 로컬 전환 방지와 직접 설정 안내 추가 |
+
+검증: 계정별 클라우드 저장 계약·기존 학습 기능 테스트 36개 및 타입 검사 통과. 실제 Google OAuth와 Supabase 연결, 두 기기 로그인 검증은 외부 설정 후 진행해야 합니다.
+
+| 2026-12-10 | Google·Supabase 설정값을 직접 연결하고 로컬 로그인 확인 | .streamlit/secrets.toml(업로드 제외), README.md | 비밀값 비공개 저장, Supabase 테이블 HTTP 200 확인, 오래 실행된 앱 서버 재시작 후 Google 로그인 화면 확인 |
+
+로그인 실확인: 2026-12-10 로컬에서 Google 계정 선택·기본 프로필 동의 후 인증된 학습 화면, 로그아웃 버튼과 저장한 검색 영역을 확인했습니다. 첫 통신 시간 초과는 재시도로 해소됐습니다. 외부 Streamlit 배포와 다른 기기 검증은 아직 수행하지 않았습니다.

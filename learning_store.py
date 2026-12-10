@@ -1,0 +1,99 @@
+"""설명 결과와 마지막 학습 화면을 PC의 SQLite 파일에 보관합니다."""
+from contextlib import closing
+from hashlib import sha256
+import inspect
+import json
+import os
+from pathlib import Path
+import sqlite3
+from contextvars import ContextVar
+
+from cloud_store import CloudStore, CloudStoreError
+
+storage: ContextVar[CloudStore | None] = ContextVar("learning_storage", default=None)
+
+
+def connect():
+    path = Path(os.getenv("LEARNING_CACHE_DB", str(Path(__file__).parent / ".local/learning.sqlite3")))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=10)
+    db.execute("CREATE TABLE IF NOT EXISTS answers (key TEXT PRIMARY KEY, feature TEXT, signature TEXT, inputs TEXT, answer TEXT, initial INTEGER, used TEXT DEFAULT CURRENT_TIMESTAMP)")
+    db.execute("CREATE TABLE IF NOT EXISTS workspaces (feature TEXT PRIMARY KEY, signature TEXT, state TEXT)")
+    db.commit()
+    return db
+
+
+def signature(feature):
+    config = {name: value for name, value in feature.__globals__.items()
+              if name.endswith("PROMPT") or name in ("MODEL", "TEMPERATURE", "MAX_TOKENS", "MAX_INPUT")}
+    gateway = Path(__file__).with_name("solar.py").read_text(encoding="utf-8")
+    return sha256((inspect.getsource(feature) + gateway + json.dumps(config, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
+
+
+def identity(feature, inputs):
+    values = list(inputs)
+    if values and isinstance(values[0], str):
+        values[0] = values[0].strip()
+    encoded = json.dumps(values, ensure_ascii=False, sort_keys=True)
+    version = signature(feature)
+    key = sha256((feature.__name__ + version + encoded).encode()).hexdigest()
+    return key, version, encoded
+
+
+def get_answer(feature, inputs):
+    key, _, _ = identity(feature, inputs)
+    if cloud := storage.get():
+        return cloud.get_answer(key)
+    with closing(connect()) as db, db:
+        row = db.execute("SELECT answer FROM answers WHERE key=?", (key,)).fetchone()
+        if row:
+            db.execute("UPDATE answers SET used=CURRENT_TIMESTAMP WHERE key=?", (key,))
+            return row[0]
+    return None
+
+
+def save_answer(feature, inputs, answer):
+    if not isinstance(answer, str) or not answer.strip():
+        return
+    key, version, encoded = identity(feature, inputs)
+    if cloud := storage.get():
+        return cloud.save_answer(key, version, encoded, feature.__name__, answer, len(inputs) == 1)
+    with closing(connect()) as db, db:
+        db.execute("INSERT OR REPLACE INTO answers(key,feature,signature,inputs,answer,initial) VALUES(?,?,?,?,?,?)",
+                   (key, feature.__name__, version, encoded, answer, int(len(inputs) == 1)))
+
+
+def saved_inputs(feature):
+    if cloud := storage.get():
+        return cloud.saved_inputs(feature.__name__, signature(feature))
+    with closing(connect()) as db:
+        rows = db.execute("SELECT inputs FROM answers WHERE feature=? AND signature=? AND initial=1 ORDER BY used DESC,rowid DESC",
+                          (feature.__name__, signature(feature))).fetchall()
+    return [json.loads(row[0])[0] for row in rows]
+
+
+def save_workspace(feature, state):
+    if cloud := storage.get():
+        return cloud.save_workspace(feature.__name__, signature(feature), state)
+    with closing(connect()) as db, db:
+        db.execute("INSERT OR REPLACE INTO workspaces VALUES(?,?,?)",
+                   (feature.__name__, signature(feature), json.dumps(state, ensure_ascii=False)))
+
+
+def load_workspace(feature):
+    if cloud := storage.get():
+        return cloud.load_workspace(feature.__name__, signature(feature))
+    with closing(connect()) as db:
+        row = db.execute("SELECT state FROM workspaces WHERE feature=? AND signature=?",
+                         (feature.__name__, signature(feature))).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def forget_workspace(feature):
+    if cloud := storage.get():
+        return cloud.forget_workspace(feature.__name__)
+    with closing(connect()) as db, db:
+        db.execute("DELETE FROM workspaces WHERE feature=?", (feature.__name__,))
+
+
+STORE_ERRORS = (OSError, sqlite3.Error, ValueError, CloudStoreError)

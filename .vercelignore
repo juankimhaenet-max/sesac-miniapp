@@ -7,3 +7,6 @@ __pycache__/
 .github/
 test_app.py
 test_log.md
+
+# 로컬 학습 기록과 검색 결과
+.local/
