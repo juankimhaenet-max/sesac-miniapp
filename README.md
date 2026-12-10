@@ -126,3 +126,5 @@ Codex 가 파일을 바꿀 때마다 아래 표에 한 줄씩 더합니다(AGENT
 | 2026-12-08 | 5번 예시 화면을 왼쪽으로 옮기고 설명 간격 축소 | presentation/ | 캡처를 왼쪽 정렬하고 설명을 바로 옆 18px 간격으로 배치 |
 | 2026-12-08 | 5번 슬라이드 여백과 배치 균형 개선 | presentation/ | 화면 비율을 유지하며 캡처를 확대하고 설명 열을 남은 폭에 맞춰 확장, 제목·본문 크기 조정 |
 | 2026-12-08 | 발표 사이트를 Vercel miniapp01_ppt 프로젝트로 배포 | presentation/ | 발표용 정적 파일을 Vercel Production으로 배포 |
+| 2026-12-10 | Context7 최신 문서를 참고해 Solar 호출을 LangChain으로 전환 | solar.py, test_solar.py, pyproject.toml, uv.lock, README.md | ChatUpstage.invoke 사용, 기존 응답 형식·오류 안내 유지 및 연동 테스트 추가 |
+| 2026-12-10 | 향후 기능 개발에도 LangChain 최신 공식 문서를 따르도록 지침 반영 | AGENTS.md, README.md | Context7 문서 확인, 공식 공급자 연동, 의존성 호환성과 관련 테스트 원칙을 앱 전용 개발 지침으로 명시 |
