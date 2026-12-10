@@ -31,27 +31,31 @@ def logout():
 
 
 def login_screen(ready=True):
-    _, center, _ = st.columns([1, 1.6, 1], gap="large")
-    with center:
-        with st.container(border=True, key="login_panel"):
-            st.image(str(Path(__file__).parent / "assets" / "learning-symbol.png"), width=80)
+    with st.container(key="login_page"):
+        content, artwork = st.columns([1, 1.35], gap="large", vertical_alignment="center")
+        with content, st.container(key="login_panel"):
+            st.image(str(Path(__file__).parent / "assets" / "learning-symbol.png"), width=56,
+                     alt="코드 학습 도우미 심볼")
+            st.markdown("**코드 학습 도우미**")
             st.caption("PYTHON · GIT · GITHUB")
-            st.title("막히는 코드, 함께 풀어봐요")
-            st.write("코드와 명령어를 쉬운 말로 이해하고, 내 학습 기록을 이어가세요.")
-            st.markdown("- **파이썬** — 코드 해설과 이어서 질문\n- **Git·GitHub 작업순서** — 해야 할 일과 이유\n- **Git 명령어** — 의미와 실행 후 변화")
-            st.divider()
+            st.title("한 계단씩, 코드가 쉬워져요.")
+            st.write("파이썬과 Git, 막히는 순간을 쉬운 설명과 비유로 함께 풀어봐요.")
+            st.caption("코드 해설  ·  쉬운 비유  ·  이어서 질문")
             st.button("Google로 로그인", on_click=st.login if ready else None,
                       type="primary", width="stretch", disabled=not ready)
             if not ready:
                 st.info("지금은 로그인 연결을 준비하고 있어요. 잠시 후 다시 접속해 주세요.")
             st.caption("같은 Google 계정으로 로그인하면 다른 기기에서도 저장한 기록을 볼 수 있어요.")
+        with artwork, st.container(key="login_artwork"):
+            st.image(str(Path(__file__).parent / "assets/login-cat-stairs.png"), width="stretch",
+                     alt="Git 흐름을 따라 은색 계단 위에 앉아 있는 하얀 고양이")
+            st.caption("작은 이해가 쌓여, 다음 계단으로.")
 
 
 def require_account():
     storage.set(None)  # 매 실행마다 초기화. 다른 사용자의 저장소 객체를 공유하지 않습니다.
     if os.getenv("LEARNING_LOCAL_MODE") == "true":
         switch_account("local")
-        st.sidebar.caption("로컬 모드 · 계정 동기화가 꺼져 있습니다.")
         return
     try:
         auth = st.secrets.get("auth", {})
@@ -78,6 +82,3 @@ def require_account():
         st.error("로그인 또는 저장소 설정을 확인해 주세요.")
         st.button("다시 로그인하기", on_click=logout)
         st.stop()
-    with st.sidebar:
-        st.caption("Google 계정으로 로그인됨 · 계정별 클라우드 기록")
-        st.button("로그아웃", on_click=logout)

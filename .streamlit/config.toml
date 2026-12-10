@@ -1,11 +1,11 @@
 [theme]
 base = "dark"
-primaryColor = "#F05032"
-backgroundColor = "#12171F"
-secondaryBackgroundColor = "#1B222D"
+primaryColor = "#7D95B0"
+backgroundColor = "#11161D"
+secondaryBackgroundColor = "#202832"
 textColor = "#EFF2F5"
-borderColor = "#354153"
-baseFontSize = 18
+borderColor = "#36424F"
+baseFontSize = 16
 baseRadius = "0.5rem"
 headingFontSizes = ["35px", "28px", "22px", "20px", "18px", "16px"]
 paddingTop = "1rem"
@@ -13,8 +13,8 @@ paddingBottom = "1rem"
 showSidebarBorder = true
 
 [theme.sidebar]
-backgroundColor = "#0C1119"
-secondaryBackgroundColor = "#222B38"
+backgroundColor = "#11161D"
+secondaryBackgroundColor = "#283340"
 textColor = "#EFF2F5"
 paddingTop = "1.5rem"
 paddingBottom = "1rem"

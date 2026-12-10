@@ -135,21 +135,15 @@ def use_example(key, value):
 load_dotenv(".env", override=True)  # 화면을 다시 그릴 때마다 .env 를 다시 읽습니다
 
 # 바꿀 자리: 화면 글(탭 제목, 제목, 설명, 입력 칸 이름, 버튼 글자, 안내 문장)
-st.set_page_config(page_title="깃허브 쉽게 배우기 Tool", page_icon="🟠", layout="wide")
+st.set_page_config(page_title="코드 학습 도우미", page_icon="🐈", layout="wide", initial_sidebar_state="expanded")
+st.html("<style>" + (Path(__file__).parent / "assets" / "desk.css").read_text(encoding="utf-8") + "</style>")
 from learning_auth import require_account
 require_account()
-st.html("<style>" + (Path(__file__).parent / "assets" / "desk.css").read_text(encoding="utf-8") + "</style>")
-
-with st.sidebar:
-    st.html(f'<div class="desk-brand"><div class="desk-cat"><img src="{asset_uri("learning-symbol.png")}" alt="Git 학습 계단과 고양이 심볼"></div><strong>깃허브 쉽게 배우기<br><small>Tool</small></strong></div>')
-    mode = st.radio("학습 도구", ["파이썬", "git,github 작업순서", "git 명령어"], key="learning_mode")
-    st.caption("어려운 명령어도, 낯선 작업도\n쉬운 말로 하나씩 이해하세요.")
-    with st.container(key="rail_footer"):
-        st.html(f'<div class="desk-sign"><img style="filter:invert(1)" src="{asset_uri("github.svg")}" alt="GitHub"><span>Git · GitHub 학습 도우미<br>먼저 이해하고 실행하세요.</span></div>')
+from study_layout import navigation, show_question, show_cards, git_composer
+mode = navigation()
 
 if mode == "파이썬":
     from python_helper import render_python
-
     render_python(run_feature)
     st.stop()
 
@@ -157,6 +151,7 @@ is_task = mode == "git,github 작업순서"
 prefix = "task" if is_task else "command"
 input_key = f"{prefix}_input"
 answer_key = f"{prefix}_answer"
+source_key = f"{prefix}_source"
 current_feature = feature_1 if is_task else feature_2
 if f"{prefix}_restored" not in st.session_state:
     st.session_state[f"{prefix}_restored"] = True
@@ -165,56 +160,37 @@ if f"{prefix}_restored" not in st.session_state:
         if restored and answer_key not in st.session_state:
             st.session_state[answer_key] = restored["answer"]
             st.session_state[input_key] = restored["source"]
+            st.session_state[source_key] = restored["source"]
     except STORE_ERRORS:
         st.warning("이전 학습 화면을 불러오지 못했습니다.")
 example_requested = st.session_state.pop(f"{prefix}_example_requested", False)
+text, submitted = git_composer(prefix, is_task)
 
-with st.container(key="desk", gap="small"):
-    st.html('<p class="desk-eyebrow">나만의 Git 작업대</p>')
-    st.caption("코드 옆에서 바로 이해하기. 왼쪽에 질문하고, 오른쪽에서 설명을 확인하세요.")
-    if not os.getenv("UPSTAGE_API_KEY"):
-        st.warning("API 키가 없습니다. " + KEY_HELP)
-
-    question, explanation = st.columns([0.45, 1.65], gap="medium")
-    with question, st.container(key="question_panel", gap="small"):
-        st.subheader("작업 순서 알아보기" if is_task else "Git 명령어 알아보기")
-        text = st.text_area(
-            "하고 싶은 Git·GitHub 작업" if is_task else "설명할 Git 명령어",
-            placeholder="README.md 수정 내용을 GitHub에 올리고 싶어요." if is_task else "git add .",
-            height=140, key=input_key, persist_state="session",
-        ) or ""
-        submitted = st.button("작업 순서 알아보기" if is_task else "명령어 설명 보기", type="primary", width="stretch", key="explain_task" if is_task else "explain_command")
-        if submitted or example_requested:
-            try:
-                forget_workspace(current_feature)
-            except STORE_ERRORS:
-                st.warning("이전 학습 화면 저장 상태를 갱신하지 못했습니다.")
-            st.session_state.pop(answer_key, None)
-            if not text.strip():
-                st.info("입력 칸이 비어 있습니다. " + ("내용을" if is_task else "Git 명령어를") + " 적은 뒤 다시 누릅니다.")
-            else:
-                answer = run_feature(feature_1 if is_task else feature_2, text)
-                if answer:
-                    st.session_state[answer_key] = answer
-                    try:
-                        save_workspace(current_feature, {"source": text, "answer": answer})
-                    except STORE_ERRORS:
-                        st.warning("현재 화면을 저장하지 못했습니다.")
-        st.caption("명령어를 실제로 실행하지 않고 설명만 제공합니다.")
-        if st.session_state.get(answer_key):
-            st.download_button("전체 답변 저장", st.session_state[answer_key], file_name="git-explanation.md", mime="text/markdown", key=f"{prefix}_download", on_click="ignore")
-
-        render_examples(prefix, current_feature)
-
-    with explanation, st.container(key="answer_panel", gap="small"):
-        answer = st.session_state.get(answer_key, "")
-        if answer:
-            for index, (_, content) in enumerate(answer_sections(answer)):
-                with st.container(key=f"answer_card_{index}", gap="small"):
-                    st.markdown(content)
+with st.container(key="conversation"):
+    if submitted or example_requested:
+        try:
+            forget_workspace(current_feature)
+        except STORE_ERRORS:
+            st.warning("이전 학습 화면 저장 상태를 갱신하지 못했습니다.")
+        st.session_state.pop(answer_key, None)
+        st.session_state.pop(source_key, None)
+        if not text.strip():
+            st.info("입력 칸이 비어 있습니다. " + ("내용을" if is_task else "Git 명령어를") + " 적은 뒤 다시 누릅니다.")
         else:
-            titles = ["작업 순서와 원리" if is_task else "명령어의 의미와 변화", "쉬운 비유", "따라 해 볼 예시" if is_task else "사용 예시와 확인 방법"]
-            for index, title in enumerate(titles):
-                with st.container(key=f"answer_card_{index}", gap="small"):
-                    st.subheader(title)
-                    st.caption("왼쪽에서 질문하면 여기에 설명을 보여드립니다.")
+            answer = run_feature(current_feature, text)
+            if answer:
+                st.session_state[answer_key] = answer
+                st.session_state[source_key] = text.strip()
+                try:
+                    save_workspace(current_feature, {"source": text, "answer": answer})
+                except STORE_ERRORS:
+                    st.warning("현재 화면을 저장하지 못했습니다.")
+    answer = st.session_state.get(answer_key, "")
+    show_question(st.session_state.get(source_key, ""))
+    titles = ["작업 순서와 원리" if is_task else "명령어의 의미와 변화", "쉬운 비유", "따라 해 볼 예시" if is_task else "사용 예시와 확인 방법"]
+    show_cards(answer, titles)
+    if answer:
+        st.download_button("전체 답변 저장", answer, file_name="git-explanation.md", mime="text/markdown", key=f"{prefix}_download", on_click="ignore", icon=":material/download:")
+
+with st.container(key="resources"):
+    render_examples(prefix, current_feature)

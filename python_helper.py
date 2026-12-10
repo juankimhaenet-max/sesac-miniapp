@@ -48,7 +48,7 @@ def explain_python(source, history=(), question=None):
 _PASTE = st.components.v2.component(
     "python_clipboard_search",
     html='<button type="button">복사 내용 붙여넣고 검색하기</button><p role="status" aria-live="polite"></p>',
-    css="""button {width:100%;padding:.7rem;border:1px solid var(--st-primary-color);border-radius:8px;background:var(--st-secondary-background-color);color:var(--st-text-color);font:inherit;cursor:pointer}p{font:inherit;font-size:.9rem;line-height:1.5;margin:.5rem 0 0;color:var(--st-text-color)}button:focus-visible{outline:2px solid var(--st-primary-color);outline-offset:3px}""",
+    css="""button {width:100%;padding:.4rem;border:1px solid var(--st-primary-color);border-radius:8px;background:var(--st-secondary-background-color);color:var(--st-text-color);font:inherit;cursor:pointer}p{font:inherit;font-size:.8rem;line-height:1.5;margin:.3rem 0 0;color:var(--st-text-color)}p:empty{display:none}button:focus-visible{outline:2px solid var(--st-primary-color);outline-offset:3px}""",
     js="""export default function({parentElement,setTriggerValue}) {
       const button=parentElement.querySelector('button'), status=parentElement.querySelector('p');
       button.onclick=async()=>{
@@ -69,39 +69,71 @@ _PASTE = st.components.v2.component(
 
 
 def render_python(run_feature):
+    from study_layout import show_question, show_cards
+
     if "python_restored" not in st.session_state:
         st.session_state["python_restored"] = True
         try:
             restored = load_workspace(explain_python)
             if restored:
-                st.session_state["python_input"] = restored["source"]
                 st.session_state["python_source"] = restored["source"]
                 st.session_state["python_history"] = restored["history"]
         except STORE_ERRORS:
             st.warning("이전 학습 화면을 불러오지 못했습니다.")
-    with st.container(key="python_desk"):
-        st.subheader("파이썬 도우미")
-        st.caption("코드나 키워드를 붙여넣으면 의미·비유·예시로 설명합니다. 같은 코드에 대해 이어서 질문할 수 있습니다.")
-        left, right = st.columns([1, 1.7], gap="medium")
-        with left:
+    history = st.session_state.get("python_history", [])
+    if st.session_state.pop("_python_follow_ready", False):
+        st.session_state["python_continue"] = True
+    if "python_continue" not in st.session_state:
+        st.session_state["python_continue"] = bool(history)
+    requested = st.session_state.pop("python_example_requested", False)
+    if requested:
+        st.session_state["python_continue"] = False
+
+    with st.bottom, st.container(key="composer"):
+        mode_column, paste_column = st.columns([1, 1.3], vertical_alignment="center")
+        with paste_column:
             pasted = _PASTE(key="python_clipboard", on_paste_change=lambda: None).paste
-            requested = st.session_state.pop("python_example_requested", False)
-            if pasted and pasted["id"] != st.session_state.get("python_paste_id"):
-                st.session_state["python_paste_id"] = pasted["id"]
-                st.session_state["python_input"] = pasted["text"]
-                requested = True
-            source = st.text_area("파이썬 코드 또는 키워드", key="python_input", height=250,
-                                  max_chars=MAX_INPUT, persist_state="session",
-                                  placeholder="enumerate 또는 공부 중인 파이썬 코드를 붙여넣어 주세요.")
-            submitted = st.button("해설 보기", key="explain_python", type="primary", width="stretch")
-            st.caption("복사 내용은 위 버튼을 누를 때만 읽습니다. 검색 시 입력 내용이 Solar에 전달됩니다. 코드를 직접 실행하지는 않습니다.")
-            if submitted or requested:
+        if pasted and pasted["id"] != st.session_state.get("python_paste_id"):
+            st.session_state["python_paste_id"] = pasted["id"]
+            st.session_state["python_input"] = pasted["text"]
+            st.session_state["python_continue"] = False
+            requested = True
+        with mode_column:
+            follow = st.toggle("같은 코드에 이어서 질문", key="python_continue", disabled=not history)
+        with st.form("python_prompt_form", border=False):
+            text = st.text_area("같은 코드에 대해 궁금한 점" if follow else "파이썬 코드 또는 키워드",
+                key="python_question" if follow else "python_input", height=80,
+                max_chars=2000 if follow else MAX_INPUT, label_visibility="collapsed",
+                persist_state="session", placeholder="같은 코드에 궁금한 점을 질문해 보세요." if follow else "코드나 키워드를 붙여넣어 주세요.")
+            hint, send = st.columns([6, 1], vertical_alignment="center")
+            with hint:
+                st.caption("파이썬 · 원본 코드를 기준으로 답해요" if follow else "파이썬 · 코드를 실행하지 않아요")
+            with send:
+                submitted = st.form_submit_button("이어서 질문하기" if follow else "해설 보기",
+                    key="python_follow" if follow else "explain_python", icon=":material/arrow_upward:",
+                    type="primary", width="stretch", help="질문 보내기 · Ctrl+Enter")
+
+    with st.container(key="conversation"):
+        if submitted or requested:
+            if follow and not requested:
+                if not text.strip():
+                    st.info("이어서 질문할 내용을 입력해 주세요.")
+                else:
+                    answer = run_feature(explain_python, st.session_state["python_source"], history, text)
+                    if answer:
+                        history = history + [{"role": "user", "content": text.strip()},
+                                             {"role": "assistant", "content": answer}]
+                        st.session_state["python_history"] = history
+                        persist_python()
+            else:
+                source = st.session_state.get("python_input", "") or ""
                 try:
                     forget_workspace(explain_python)
                 except STORE_ERRORS:
                     st.warning("이전 학습 화면 저장 상태를 갱신하지 못했습니다.")
                 st.session_state.pop("python_source", None)
                 st.session_state.pop("python_history", None)
+                history = []
                 if not source.strip():
                     st.info("파이썬 코드나 키워드를 입력해 주세요.")
                 else:
@@ -110,38 +142,20 @@ def render_python(run_feature):
                         st.session_state["python_source"] = source.strip()
                         st.session_state["python_history"] = [{"role": "assistant", "content": answer}]
                         persist_python()
-            render_examples("python", explain_python)
-        with right:
-            history = st.session_state.get("python_history", [])
-            if not history:
-                for title in ("어떤 코드인가요?", "쉬운 비유", "사용 예시"):
-                    with st.container(border=True):
-                        st.subheader(title)
-                        st.caption("왼쪽에서 코드나 키워드를 입력해 주세요.")
-            else:
-                for _, content in answer_sections(history[0]["content"]):
-                    with st.container(border=True):
-                        st.markdown(content)
-                st.divider()
-                st.caption("이어서 질문은 마지막으로 해설을 요청한 코드를 기준으로 답합니다. 입력창의 코드를 바꿨다면 먼저 ‘해설 보기’를 눌러 주세요.")
-                with st.expander("현재 대화의 원본 입력"):
-                    st.code(st.session_state["python_source"], language="python")
-                for message in history[1:]:
-                    with st.chat_message(message["role"]):
-                        st.markdown(message["content"])
-                question = st.text_input("같은 코드에 대해 궁금한 점", key="python_question", max_chars=2000,
-                                         placeholder="이 부분에서 return 대신 print를 쓰면 어떻게 되나요?")
-                if st.button("이어서 질문하기", key="python_follow"):
-                    if not question.strip():
-                        st.info("이어서 질문할 내용을 입력해 주세요.")
-                    else:
-                        answer = run_feature(explain_python, st.session_state["python_source"], history, question)
-                        if answer:
-                            history = history + [{"role": "user", "content": question.strip()},
-                                                 {"role": "assistant", "content": answer}]
-                            st.session_state["python_history"] = history
-                            persist_python()
-                            st.rerun()
+                        st.session_state["_python_follow_ready"] = True
+                        st.rerun()
+        history = st.session_state.get("python_history", [])
+        show_question(st.session_state.get("python_source", ""), language="python")
+        show_cards(history[0]["content"] if history else "", ("코드의 의미", "쉬운 비유", "사용 예시"))
+        for message in history[1:]:
+            with st.chat_message(message["role"]):
+                st.markdown(message["content"])
+        if history:
+            st.download_button("전체 답변 저장", "\n\n".join(item["content"] for item in history),
+                               file_name="python-explanation.md", mime="text/markdown", on_click="ignore",
+                               icon=":material/download:")
+    with st.container(key="resources"):
+        render_examples("python", explain_python)
 
 
 def persist_python():

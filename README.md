@@ -162,3 +162,11 @@ Codex 가 파일을 바꿀 때마다 아래 표에 한 줄씩 더합니다(AGENT
 | 2026-12-10 | 배포 앱의 자연스러운 Google 로그인 화면과 실제 연결을 확인하고 커밋·푸시 | learning_auth.py, test_cloud_learning.py, README.md | 중앙 로그인 카드와 학습 기능 안내, 설정 장애 시 사용자 안내 및 비활성 버튼, 배포 환경 Google 콜백·Secrets 연결 |
 
 배포 연결 확인: 기존 Solar 설정을 유지한 채 Streamlit Secrets에 배포용 인증·저장소 설정을 저장하고 Google에 배포 콜백을 등록했습니다. 사용자가 실제 배포 앱의 로그인 성공을 확인했습니다. 관련 자동 테스트 45개와 타입 검사를 통과했습니다. Google OAuth는 기존 Testing 공개 범위를 유지합니다.
+
+| 2026-12-10 | 승인한 다크모드 시안 적용 및 아이콘 메뉴를 기본 접힘으로 변경하고 리팩토링 메시지로 커밋·푸시 | app.py, study_layout.py, python_helper.py, learning_auth.py, assets/desk.css, assets/login-cat-stairs.png, .streamlit/config.toml, 관련 테스트, requirements.md, README.md | 중앙 해설 카드·우측 예시와 기록·하단 질문바, 펼칠 수 있는 아이콘 메뉴, 고양이 계단 다크 로그인 화면 적용 및 기존 학습·인증·기록 동작 유지 |
+
+디자인 검증: 실제 로컬 화면에서 기본 80px 아이콘 메뉴와 펼친 240px 메뉴, 로그인·로그아웃 및 계정 기록 복원, 하단 질문바의 Ctrl+Enter 전송과 실제 Git 명령어 해설·저장을 확인했습니다. 파이썬은 하단의 ‘같은 코드에 이어서 질문’ 스위치를 끄면 새 코드 해설을 시작합니다. Google OAuth는 Testing 상태를 유지합니다.
+
+로그인 이미지: assets/login-cat-stairs.png. 첨부된 고양이·은색 Git 계단 이미지를 내장 이미지 생성 도구로 배경 투명화해 사용했습니다. 생성 지시: 고양이·계단·크롬 Git 연결선을 보존하고 검은 배경과 반사 바닥을 제거해 다크 배경에 합성 가능한 이미지로 제작.
+
+검증: 관련 자동 테스트 45개와 변경 파일 타입 검사 통과. 별도 로컬 실행의 Agent API에서도 메뉴 전환·접기 동작이 ready 상태이며 예외가 없음을 확인했습니다.
