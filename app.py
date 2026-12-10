@@ -139,7 +139,7 @@ st.set_page_config(page_title="코드 학습 도우미", page_icon="🐈", layou
 st.html("<style>" + (Path(__file__).parent / "assets" / "desk.css").read_text(encoding="utf-8") + "</style>")
 from learning_auth import require_account
 require_account()
-from study_layout import navigation, show_question, show_cards, git_composer
+from study_layout import navigation, show_question, show_cards, git_composer, resources
 mode = navigation()
 
 if mode == "파이썬":
@@ -192,5 +192,4 @@ with st.container(key="conversation"):
     if answer:
         st.download_button("전체 답변 저장", answer, file_name="git-explanation.md", mime="text/markdown", key=f"{prefix}_download", on_click="ignore", icon=":material/download:")
 
-with st.container(key="resources"):
-    render_examples(prefix, current_feature)
+resources(prefix, current_feature)

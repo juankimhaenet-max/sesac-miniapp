@@ -1,4 +1,4 @@
-:root { --nav-width:80px; --resource-width:280px; }
+:root { --nav-width:80px; --resource-width:52px; }
 section:has(.st-key-navigation) { transition:width .18s ease; }
 section:has(.st-key-navigation) > div { padding-left:.6rem; padding-right:.6rem; }
 .st-key-navigation { min-height:calc(100dvh - 7rem); }
@@ -40,6 +40,22 @@ section:has(.st-key-navigation) button[aria-label="Collapse sidebar"] { display:
 .st-key-login_artwork { padding-top:2rem; }
 .st-key-login_artwork img { width:100%; mask-image:linear-gradient(to bottom,#000 87%,transparent); }
 .st-key-login_artwork p { text-align:center; }
-@media (max-width:1000px) { :root { --resource-width:230px; } .st-key-resources { right:.8rem; } .st-key-conversation [class*="st-key-answer_card_"] { padding:.8rem; } }
+@media (max-width:1000px) {  .st-key-resources { right:.8rem; } .st-key-conversation [class*="st-key-answer_card_"] { padding:.8rem; } }
 @media (max-width:760px) { .st-key-conversation { width:100%!important; margin-right:0; } .st-key-resources { position:static; width:100%!important; max-height:none; border-left:0; border-top:1px solid #36424F; padding:1rem 0; } .st-key-composer { width:100%!important; } .st-key-question_bubble { max-width:100%; } .st-key-login_panel { padding:.5rem; } .st-key-login_artwork { padding-top:0; } }
 @media (prefers-reduced-motion:reduce) { section:has(.st-key-navigation) { transition:none; } }
+
+/* 질문바에만 적용하며 화면의 다른 입력·버튼에는 영향을 주지 않습니다. */
+.st-key-composer {position:relative;padding:.45rem .8rem;border-radius:22px;background:#242a32;}
+.st-key-composer textarea {height:68px!important;min-height:68px!important;resize:none;background:transparent;}
+.st-key-composer div:has(> textarea) {border:0!important;background:transparent!important;box-shadow:none!important;}
+.st-key-composer form > div {gap:.2rem;}
+.st-key-composer .st-key-composer_tools {position:absolute;bottom:12px;left:14px;width:calc(100% - 82px)!important;z-index:3;}
+.st-key-composer_tools p {margin:0;font-size:.8rem;}
+.st-key-composer_tools button {min-height:34px;border-radius:12px;}
+.st-key-composer_tools > div {align-items:center;}
+.st-key-composer_tools [class*="st-key-python_clipboard"] {max-width:230px;margin-left:auto;}
+.st-key-resources_closed button p {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+.st-key-resources:has(.st-key-resources_closed) {padding-left:.3rem;}
+.st-key-resources_closed button {justify-content:center;min-height:40px;}
+.st-key-resources:has(.st-key-resources_open) {max-width:calc(100vw - var(--nav-width) - 64px);}
+@media(max-width:760px){.st-key-composer_tools .stColumn{min-width:0!important;}.st-key-composer .st-key-composer_tools{width:calc(100% - 70px)!important;left:8px;}.st-key-resources:has(.st-key-resources_open){max-width:100%;}}

@@ -47,8 +47,8 @@ def explain_python(source, history=(), question=None):
 
 _PASTE = st.components.v2.component(
     "python_clipboard_search",
-    html='<button type="button">복사 내용 붙여넣고 검색하기</button><p role="status" aria-live="polite"></p>',
-    css="""button {width:100%;padding:.4rem;border:1px solid var(--st-primary-color);border-radius:8px;background:var(--st-secondary-background-color);color:var(--st-text-color);font:inherit;cursor:pointer}p{font:inherit;font-size:.8rem;line-height:1.5;margin:.3rem 0 0;color:var(--st-text-color)}p:empty{display:none}button:focus-visible{outline:2px solid var(--st-primary-color);outline-offset:3px}""",
+    html='<button type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="4" width="14" height="18" rx="3"/><rect x="9" y="2" width="6" height="4" rx="1"/></svg><span>붙여넣고 바로질문</span></button><p role="status" aria-live="polite"></p>',
+    css="""button{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:36px;padding:0 10px;border:1px solid #566270;border-radius:10px;background:#2a323c;color:#edf2f7;font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}button:disabled{opacity:.5}p{font-size:11px;line-height:1.3;margin:4px 0 0;color:var(--st-text-color)}p:empty{display:none}button:focus-visible{outline:2px solid var(--st-primary-color);outline-offset:2px}""",
     js="""export default function({parentElement,setTriggerValue}) {
       const button=parentElement.querySelector('button'), status=parentElement.querySelector('p');
       button.onclick=async()=>{
@@ -69,7 +69,7 @@ _PASTE = st.components.v2.component(
 
 
 def render_python(run_feature):
-    from study_layout import show_question, show_cards
+    from study_layout import show_question, show_cards, resources
 
     if "python_restored" not in st.session_state:
         st.session_state["python_restored"] = True
@@ -90,24 +90,30 @@ def render_python(run_feature):
         st.session_state["python_continue"] = False
 
     with st.bottom, st.container(key="composer"):
-        mode_column, paste_column = st.columns([1, 1.3], vertical_alignment="center")
-        with paste_column:
-            pasted = _PASTE(key="python_clipboard", on_paste_change=lambda: None).paste
-        if pasted and pasted["id"] != st.session_state.get("python_paste_id"):
-            st.session_state["python_paste_id"] = pasted["id"]
-            st.session_state["python_input"] = pasted["text"]
-            st.session_state["python_continue"] = False
-            requested = True
-        with mode_column:
-            follow = st.toggle("같은 코드에 이어서 질문", key="python_continue", disabled=not history)
+        with st.container(key="composer_tools"):
+            mode_column, paste_column = st.columns([3, 2], vertical_alignment="center")
+            with paste_column:
+                pasted = _PASTE(key="python_clipboard", on_paste_change=lambda: None).paste
+            if pasted and pasted["id"] != st.session_state.get("python_paste_id"):
+                st.session_state["python_paste_id"] = pasted["id"]
+                st.session_state["python_input"] = pasted["text"]
+                st.session_state["python_continue"] = False
+                requested = True
+            with mode_column:
+                context, mode_control = st.columns([1, 2])
+                with context:
+                    st.caption("파이썬")
+                with mode_control:
+                    with st.popover("이어서 질문" if st.session_state["python_continue"] else "코드 해설"):
+                        follow = st.toggle("같은 코드에 이어서 질문", key="python_continue", disabled=not history)
         with st.form("python_prompt_form", border=False):
             text = st.text_area("같은 코드에 대해 궁금한 점" if follow else "파이썬 코드 또는 키워드",
-                key="python_question" if follow else "python_input", height=80,
+                key="python_question" if follow else "python_input", height=68,
                 max_chars=2000 if follow else MAX_INPUT, label_visibility="collapsed",
                 persist_state="session", placeholder="같은 코드에 궁금한 점을 질문해 보세요." if follow else "코드나 키워드를 붙여넣어 주세요.")
             hint, send = st.columns([6, 1], vertical_alignment="center")
             with hint:
-                st.caption("파이썬 · 원본 코드를 기준으로 답해요" if follow else "파이썬 · 코드를 실행하지 않아요")
+                st.empty()
             with send:
                 submitted = st.form_submit_button("이어서 질문하기" if follow else "해설 보기",
                     key="python_follow" if follow else "explain_python", icon=":material/arrow_upward:",
@@ -154,8 +160,7 @@ def render_python(run_feature):
             st.download_button("전체 답변 저장", "\n\n".join(item["content"] for item in history),
                                file_name="python-explanation.md", mime="text/markdown", on_click="ignore",
                                icon=":material/download:")
-    with st.container(key="resources"):
-        render_examples("python", explain_python)
+    resources("python", explain_python)
 
 
 def persist_python():

@@ -44,6 +44,7 @@ class LocalLearningTests(unittest.TestCase):
             with self.subTest(feature=prefix), patch("solar.chat", return_value=REPLY) as git_chat, patch("python_helper.chat", return_value=REPLY) as python_chat:
                 at = AppTest.from_file(APP).run()
                 at.button(key="nav_" + prefix).click().run()
+                at.button(key="resources_toggle").click().run()
                 group = next(iter(EXAMPLES[prefix]))
                 at.button(key=f"{prefix}_essential_{group}_0").click().run()
                 self.assertFalse(at.exception)
@@ -52,12 +53,14 @@ class LocalLearningTests(unittest.TestCase):
                 other.button(key="nav_" + prefix).click().run()
                 self.assertFalse(other.exception)
                 self.assertIn("저장된 설명입니다.", "\n".join(x.value for x in other.markdown))
+                other.button(key="resources_toggle").click().run()
                 other.button(key=f"{prefix}_saved_0").click().run()
                 self.assertEqual(git_chat.call_count + python_chat.call_count, 1)
 
     def test_example_filter_does_not_call_api(self):
         with patch("python_helper.chat") as chat:
             at = AppTest.from_file(APP).run()
+            at.button(key="resources_toggle").click().run()
             at.text_input(key="python_example_filter").set_value("enumerate").run()
             self.assertFalse(at.exception)
             self.assertTrue(any("enumerate" in b.label for b in at.button))
@@ -81,6 +84,7 @@ class LocalLearningTests(unittest.TestCase):
             at.button(key="explain_python").click().run()
             with patch.dict("os.environ", {"UPSTAGE_API_KEY": ""}):
                 other = AppTest.from_file(APP).run()
+                other.button(key="resources_toggle").click().run()
                 other.button(key="python_saved_0").click().run()
                 self.assertFalse(other.warning)
             self.assertEqual(chat.call_count, 1)

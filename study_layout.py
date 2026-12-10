@@ -24,6 +24,8 @@ def navigation():
     mode = st.session_state.get("learning_mode", "파이썬")
     st.session_state["learning_mode"] = mode
     width = 240 if expanded else 80
+    resource_width = 420 if st.session_state.get("resources_open", False) else 52
+    st.html(f"<style>:root{{--resource-width:{resource_width}px}}</style>")
     st.html(f"<style>:root{{--nav-width:{width}px}} section:has(.st-key-navigation){{width:{width}px!important;min-width:{width}px!important;max-width:{width}px!important}}</style>")
     with st.sidebar, st.container(key="navigation"):
         with st.container(key="nav_open" if expanded else "nav_closed"):
@@ -81,7 +83,7 @@ def git_composer(prefix, is_task):
     with st.bottom, st.container(key="composer"):
         with st.form(f"{prefix}_form", border=False):
             text = st.text_area("하고 싶은 Git·GitHub 작업" if is_task else "설명할 Git 명령어",
-                                key=f"{prefix}_input", height=80, max_chars=12000,
+                                key=f"{prefix}_input", height=68, max_chars=12000,
                                 label_visibility="collapsed", persist_state="session",
                                 placeholder="하고 싶은 작업이나 궁금한 명령어를 입력해 주세요.")
             context, send = st.columns([6, 1], vertical_alignment="center")
@@ -92,3 +94,19 @@ def git_composer(prefix, is_task):
                     key="explain_task" if is_task else "explain_command", icon=":material/arrow_upward:",
                     type="primary", width="stretch", help="질문 보내기 · Ctrl+Enter")
     return text or "", submitted
+
+
+def toggle_resources():
+    st.session_state["resources_open"] = not st.session_state.get("resources_open", False)
+
+
+def resources(prefix, feature):
+    from learning_examples import render_examples
+    opened = st.session_state.get("resources_open", False)
+    with st.container(key="resources"):
+        with st.container(key="resources_open" if opened else "resources_closed"):
+            st.button("예시·기록 접기" if opened else "필수 예시 펼치기", key="resources_toggle",
+                      icon=":material/menu_book:", help="예시·학습 기록 접기" if opened else "예시·학습 기록 펼치기",
+                      on_click=toggle_resources, width="stretch")
+            if opened:
+                render_examples(prefix, feature)
