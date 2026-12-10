@@ -1,6 +1,7 @@
 """Google OIDC 로그인과 실행 세션별 저장소 선택."""
 from hashlib import sha256
 import os
+from pathlib import Path
 
 import streamlit as st
 
@@ -29,6 +30,23 @@ def logout():
     st.logout()
 
 
+def login_screen(ready=True):
+    _, center, _ = st.columns([1, 1.6, 1], gap="large")
+    with center:
+        with st.container(border=True, key="login_panel"):
+            st.image(str(Path(__file__).parent / "assets" / "learning-symbol.png"), width=80)
+            st.caption("PYTHON · GIT · GITHUB")
+            st.title("막히는 코드, 함께 풀어봐요")
+            st.write("코드와 명령어를 쉬운 말로 이해하고, 내 학습 기록을 이어가세요.")
+            st.markdown("- **파이썬** — 코드 해설과 이어서 질문\n- **Git·GitHub 작업순서** — 해야 할 일과 이유\n- **Git 명령어** — 의미와 실행 후 변화")
+            st.divider()
+            st.button("Google로 로그인", on_click=st.login if ready else None,
+                      type="primary", width="stretch", disabled=not ready)
+            if not ready:
+                st.info("지금은 로그인 연결을 준비하고 있어요. 잠시 후 다시 접속해 주세요.")
+            st.caption("같은 Google 계정으로 로그인하면 다른 기기에서도 저장한 기록을 볼 수 있어요.")
+
+
 def require_account():
     storage.set(None)  # 매 실행마다 초기화. 다른 사용자의 저장소 객체를 공유하지 않습니다.
     if os.getenv("LEARNING_LOCAL_MODE") == "true":
@@ -45,14 +63,11 @@ def require_account():
         configured = False
     if not configured:
         switch_account("signed-out")
-        st.title("Google 로그인 설정이 필요합니다")
-        st.info("docs/cloud-setup.md 순서대로 Google·Supabase와 Streamlit Secrets를 설정해 주세요. 설정 전에는 학습 기록을 읽거나 저장하지 않습니다.")
+        login_screen(ready=False)
         st.stop()
     if not st.user.is_logged_in:
         switch_account("signed-out")
-        st.title("나만의 학습 기록을 이어가세요")
-        st.caption("Google 계정으로 로그인하면 다른 기기에서도 세 가지 학습 도구의 기록을 볼 수 있습니다.")
-        st.button("Google로 로그인", on_click=st.login, type="primary")
+        login_screen()
         st.stop()
     try:
         owner = account_id(st.user)

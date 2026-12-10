@@ -90,7 +90,9 @@ class CloudLearningTests(unittest.TestCase):
         with patch.dict("os.environ", {"LEARNING_LOCAL_MODE": "false"}), patch("learning_auth.st.secrets", {}), patch("learning_store.connect") as db, patch("solar.chat") as solar:
             app = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
             self.assertFalse(app.exception)
-            self.assertIn("설정이 필요", app.title[0].value)
+            self.assertEqual(app.title[0].value, "막히는 코드, 함께 풀어봐요")
+            self.assertTrue(app.button[0].disabled)
+            self.assertTrue(app.info)
             db.assert_not_called()
             solar.assert_not_called()
 
@@ -100,6 +102,8 @@ class CloudLearningTests(unittest.TestCase):
             app = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
             self.assertFalse(app.exception)
             self.assertEqual(app.button[0].label, "Google로 로그인")
+            self.assertFalse(app.button[0].disabled)
+            self.assertEqual(app.title[0].value, "막히는 코드, 함께 풀어봐요")
             self.assertFalse(app.text_area)
             db.assert_not_called()
 

@@ -158,3 +158,7 @@ Codex 가 파일을 바꿀 때마다 아래 표에 한 줄씩 더합니다(AGENT
 | 2026-12-10 | Google·Supabase 설정값을 직접 연결하고 로컬 로그인 확인 | .streamlit/secrets.toml(업로드 제외), README.md | 비밀값 비공개 저장, Supabase 테이블 HTTP 200 확인, 오래 실행된 앱 서버 재시작 후 Google 로그인 화면 확인 |
 
 로그인 실확인: 2026-12-10 로컬에서 Google 계정 선택·기본 프로필 동의 후 인증된 학습 화면, 로그아웃 버튼과 저장한 검색 영역을 확인했습니다. 첫 통신 시간 초과는 재시도로 해소됐습니다. 외부 Streamlit 배포와 다른 기기 검증은 아직 수행하지 않았습니다.
+
+| 2026-12-10 | 배포 앱의 자연스러운 Google 로그인 화면과 실제 연결을 확인하고 커밋·푸시 | learning_auth.py, test_cloud_learning.py, README.md | 중앙 로그인 카드와 학습 기능 안내, 설정 장애 시 사용자 안내 및 비활성 버튼, 배포 환경 Google 콜백·Secrets 연결 |
+
+배포 연결 확인: 기존 Solar 설정을 유지한 채 Streamlit Secrets에 배포용 인증·저장소 설정을 저장하고 Google에 배포 콜백을 등록했습니다. 사용자가 실제 배포 앱의 로그인 성공을 확인했습니다. 관련 자동 테스트 45개와 타입 검사를 통과했습니다. Google OAuth는 기존 Testing 공개 범위를 유지합니다.
