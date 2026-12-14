@@ -231,6 +231,14 @@ async function ask(follow){
 }
 function setResources(open){$('app').classList.toggle('resources-open',open);$('expand-resources').setAttribute('aria-expanded',String(open));$('expand-resources').title=open?'필수 예시와 기록 접기':'필수 예시와 기록 펼치기';}
 $('expand-resources').onclick=()=>setResources(!$('app').classList.contains('resources-open'));
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.repeat||event.isComposing||event.defaultPrevented||
+     document.querySelector('dialog[open]')||!$('dash-choices').hidden)return;
+  if(!$('dashboard').hidden&&dashEditing)return;
+  const app=$('app');
+  if(app.classList.contains('resources-open'))setResources(false);
+  if(app.classList.contains('nav-open'))$('expand-nav').click();
+});
 $('expand-nav').onclick=()=>{const open=$('app').classList.toggle('nav-open');$('expand-nav').setAttribute('aria-expanded',String(open));$('expand-nav').setAttribute('aria-label',open?'메뉴 접기':'메뉴 펼치기');requestAnimationFrame(updateNavLens);};
 document.querySelectorAll('[data-feature]').forEach(el=>el.onclick=()=>selectFeature(el.dataset.feature));
 function switchResourceView(view){resourceView=view;$('filter').value='';renderResources();document.querySelector('.resource-scroll').scrollTop=0;}
@@ -569,25 +577,49 @@ function enableCardDrag(grid,selector,enabled,save){
       if(c!==tile&&(dx||dy))c.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{id:'card-shift',duration:250,easing:'cubic-bezier(.22,.8,.24,1)'});
     });
   });
-  grid.addEventListener('lostpointercapture',()=>{
+  function cancelDrag(){
     if(!drag)return;
     drag.tile.classList.remove('moving');
     grid.replaceChildren(...drag.original);
+    if(grid.hasPointerCapture(drag.pointer))grid.releasePointerCapture(drag.pointer);
     drag=null;
+  }
+  grid.addEventListener('lostpointercapture',cancelDrag);
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||event.repeat||event.isComposing||event.defaultPrevented||
+       document.querySelector('dialog[open]')||!$('dash-choices').hidden)return;
+    if(grid===dashGrid){
+      if(!dashEditing||$('dashboard').hidden)return;
+      event.preventDefault();
+      finishDrag(false);
+      setDashEdit(false);
+      $('dash-edit').focus();
+    }else{
+      if(!historyEditing||!$('dashboard').hidden||!$('app').classList.contains('resources-open')||
+         $('resource-history').hidden)return;
+      event.preventDefault();
+      finishDrag(false);
+      historyEditing=false;
+      selectedHistory.clear();
+      renderResources();
+      if($('app').classList.contains('resources-open'))$('history-edit').focus();
+    }
   });
-  grid.addEventListener('pointerup',event=>{
+  grid.addEventListener('pointerup',()=>finishDrag(true));
+  function finishDrag(toggleSelection){
     if(!drag)return;
-    const {tile,moved,original}=drag;
+    const {tile,moved,original,pointer}=drag;
     drag=null;
+    if(grid.hasPointerCapture(pointer))grid.releasePointerCapture(pointer);
     tile.classList.remove('moving');
     if(!moved){
-      tile.querySelector('input').click();
+      if(toggleSelection)tile.querySelector('input').click();
       return;
     }
     const cards=[...grid.children];
     if(cards.every((c,i)=>original[i]===c))return;
     save(cards);
-  });
+  }
 }
 enableCardDrag(dashGrid,'.dash-tile',()=>dashEditing&&!dashSaving,async cards=>{
   dashSaving=true;
@@ -692,7 +724,7 @@ function attachReaction(tile,card,key,reaction,title,isQuestion){
     if(!tile.contains(event.relatedTarget)){picker.hidden=true;refresh();}
   };
   tile.onkeydown=event=>{
-    if(event.key==='Escape'){picker.hidden=true;refresh();toggle.focus();}
+    if(event.key==='Escape'&&!picker.hidden){event.stopPropagation();picker.hidden=true;refresh();toggle.focus();}
   };
   card.addEventListener('click',()=>{picker.hidden=true;refresh();});
   toggle.recordKey=key;
