@@ -165,6 +165,8 @@ function updateHistoryTools(){
   $('history-edit').setAttribute('aria-pressed',String(historyEditing));
   $('history-edit').setAttribute('aria-label',historyEditing?'편집 완료':'학습 기록 편집');
   $('history-edit').disabled=busy||featureLoading;
+  $('history-save').hidden=!historyEditing;
+  $('history-save').disabled=busy||featureLoading;
   $('history-delete').hidden=!historyEditing;
   $('history-delete').disabled=busy||!selectedHistory.size;
   $('history-delete').textContent=selectedHistory.size?'선택 삭제 ('+selectedHistory.size+')':'선택 삭제';
@@ -184,9 +186,13 @@ async function changeHistory(action,items){
   }finally{setBusy(false);updateHistoryTools();}
 }
 $('history-edit').onclick=()=>{
-  if(busy||featureLoading)return;
-  if(historyEditing)finishHistoryDrag();
-  historyEditing=!historyEditing;selectedHistory.clear();renderResources();
+  if(busy||featureLoading||historyEditing)return;
+  historyEditing=true;selectedHistory.clear();renderResources();
+};
+$('history-save').onclick=async()=>{
+  if(busy||!historyEditing)return;
+  await finishHistoryDrag();
+  historyEditing=false;selectedHistory.clear();renderResources();
 };
 $('history-delete').onclick=async()=>{
   if(busy||!selectedHistory.size)return;
@@ -520,6 +526,7 @@ function setDashEdit(active){
   dashGrid.classList.toggle('editing',active);
   $('dash-edit').setAttribute('aria-pressed',String(active));
   $('dash-delete').hidden=!active;
+  $('dash-save').hidden=!active;
   for(const tile of dashGrid.querySelectorAll('.dash-tile')){
     tile.querySelector('.dash-check').checked=false;
     tile.querySelector('.dash-card').setAttribute('aria-disabled',String(active));
@@ -527,8 +534,12 @@ function setDashEdit(active){
   updateDashDelete();
 }
 $('dash-edit').onclick=()=>{
-  if(dashEditing)finishDashboardDrag();
-  setDashEdit(!dashEditing);
+  if(!dashEditing)setDashEdit(true);
+};
+$('dash-save').onclick=async()=>{
+  if(!dashEditing||dashSaving)return;
+  await finishDashboardDrag();
+  setDashEdit(false);
 };
 $('dash-delete').onclick=async()=>{
   const selected=[...dashGrid.querySelectorAll('.dash-check:checked')];
@@ -589,20 +600,20 @@ function enableCardDrag(grid,selector,enabled,save){
     drag=null;
   }
   grid.addEventListener('lostpointercapture',cancelDrag);
-  document.addEventListener('keydown',event=>{
+  document.addEventListener('keydown',async event=>{
     if(event.key!=='Escape'||event.repeat||event.isComposing||event.defaultPrevented||
        document.querySelector('dialog[open]')||!$('dash-choices').hidden)return;
     if(grid===dashGrid){
       if(!dashEditing||$('dashboard').hidden)return;
       event.preventDefault();
-      finishDrag(false);
+      await finishDrag(false);
       setDashEdit(false);
       $('dash-edit').focus();
     }else{
       if(!historyEditing||!$('dashboard').hidden||!$('app').classList.contains('resources-open')||
          $('resource-history').hidden)return;
       event.preventDefault();
-      finishDrag(false);
+      await finishDrag(false);
       historyEditing=false;
       selectedHistory.clear();
       renderResources();
@@ -610,7 +621,7 @@ function enableCardDrag(grid,selector,enabled,save){
     }
   });
   grid.addEventListener('pointerup',()=>finishDrag(true));
-  function finishDrag(toggleSelection){
+  async function finishDrag(toggleSelection){
     if(!drag)return;
     const {tile,moved,original,pointer}=drag;
     drag=null;
@@ -622,7 +633,7 @@ function enableCardDrag(grid,selector,enabled,save){
     }
     const cards=[...grid.children];
     if(cards.every((c,i)=>original[i]===c))return;
-    save(cards);
+    await save(cards);
   }
   return ()=>finishDrag(false);
 }

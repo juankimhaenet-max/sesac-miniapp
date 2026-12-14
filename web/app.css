@@ -336,6 +336,7 @@ body.oauth-complete{display:grid;place-items:center;min-height:100dvh}.oauth-com
 #history-edit{justify-content:center;width:34px;height:32px;padding:0}
 #history-edit[aria-pressed=true]{background:#eee;color:#171717}
 #history-delete{font-size:12px;color:#ffbcbc;height:32px}
+#history-save,#dash-save{font-size:12px;white-space:nowrap;height:32px;padding:0 9px}
 #history .history-edit-row>.history-card{touch-action:none;user-select:none}
 #history .history-edit-row:has(:checked)>.history-card{border-color:#ffbcbc;background:#3b2d30}
 #history .history-edit-row input{accent-color:#fff}
@@ -454,4 +455,7 @@ body.oauth-complete{display:grid;place-items:center;min-height:100dvh}.oauth-com
 #dash-grid.editing .dash-card{cursor:grab;touch-action:none;user-select:none}
 #dash-grid.editing .dash-tile:has(:checked) .dash-card{border-color:#ffbcbc;background:#3b2d30}
 #dash-grid .dash-tile.moving{opacity:.52;transform:scale(.94);outline:1px dashed #fff8;border-radius:16px}
-.dash-pages:has(#dash-reaction[aria-expanded=true]) :is(#dash-edit,#dash-delete){display:none}
+
+/* Keep focus usable for keyboard interaction without drawing a visible ring. */
+:focus,:focus-visible{outline:2px solid transparent!important;outline-offset:0!important}
+.dash-pages:has(#dash-reaction[aria-expanded=true]) :is(#dash-edit,#dash-delete,#dash-save){display:none}
