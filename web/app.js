@@ -12,6 +12,9 @@ function resizeQuestion(){
 function setQuestion(value){$('question').value=value;resizeQuestion();}
 const names = {python:'파이썬', task:'git,github 작업순서', command:'git 명령어'};
 let resourceView=null,featureLoading=false;
+let historyEditing=false,draggedHistory=null;
+const selectedHistory=new Set();
+let historyDragRow=null,historyDropSaved=false;
 let current = 'python', csrf = '', workspace = null, examples = {}, history = [], busy = false, generation = 0;
 function notice(message='', error=false){
   $('notice').textContent=message;$('notice').classList.toggle('error',error);
@@ -66,7 +69,23 @@ function render(){
   if(featureLoading||!workspace){
     container.append(window.instepSplash.create(featureLoading?'학습 기록을 불러오는 중…':busy?'설명을 정리하고 있어요.':'질문을 입력해 학습을 시작해 보세요.'));
   }
-  else{container.append(element('div','user-message',workspace.source));if(current==='python'){workspace.history.forEach((item,index)=>{if(item.role==='user')container.append(element('div','user-message',item.content));else renderAnswer(item.content,index===0);});}else renderAnswer(workspace.answer,true);}
+  else{
+    const question=text=>{
+      const bubble=element('div','user-message',text);
+      if(!workspace.key)return bubble;
+      const row=element('div','question-row');
+      row.append(bubble);
+      attachReaction(row,bubble,workspace.key,workspace.reaction||'','질문',true);
+      return row;
+    };
+    container.append(question(workspace.source));
+    if(current==='python'){
+      workspace.history.forEach((item,index)=>{
+        if(item.role==='user')container.append(question(item.content));
+        else renderAnswer(item.content,index===0);
+      });
+    }else renderAnswer(workspace.answer,true);
+  }
   $('mode').hidden=current!=='python';$('mode').querySelector('[value=follow]').disabled=!workspace;
   $('mode').value=workspace&&current==='python'?'follow':'new';
 }
@@ -90,9 +109,10 @@ function renderResources(){
     const isCurrent=!!workspace&&workspace.source.trim()===input.trim();
     button.classList.toggle('is-current',isCurrent);
     const meta=element('span','history-card-meta');meta.append(element('span','',names[current]));
-    if(isCurrent)meta.append(element('span','history-current-label','현재 학습'));
+    if(isCurrent)meta.append(element('span','history-new-label','NEW'));
     const lines=input.trim().split('\n');
-    button.append(meta,element('span','history-card-title',lines[0].slice(0,160)));
+    button.append(meta);
+    button.append(element('span','history-card-title',lines[0].slice(0,160)));
     if(lines.length>1)button.append(element('code','history-preview',lines.slice(0,3).map(line=>line.slice(0,120)).join('\n')));
     const action=element('span','history-card-action',isCurrent?'이어서 보기':'저장한 해설 다시 보기');
     action.append(element('span','','↗'));button.append(action);
@@ -103,7 +123,30 @@ function renderResources(){
         if(innerWidth<=1180)setResources(false);$('question').focus();
       }else reopen();
     };
-    $('history').append(button);
+    if(historyEditing){
+      const row=element('div','history-edit-row');
+      const select=document.createElement('input');select.type='checkbox';select.checked=selectedHistory.has(input);
+      select.setAttribute('aria-label',input.slice(0,100)+' 선택');
+      select.onchange=()=>{select.checked?selectedHistory.add(input):selectedHistory.delete(input);updateHistoryTools();};
+      button.onclick=()=>{select.click();};
+      row.draggable=true;
+      row.historyInput=input;
+      row.addEventListener('dragstart',event=>{
+        if(busy){event.preventDefault();return;}
+        draggedHistory=input;historyDragRow=row;historyDropSaved=false;
+        event.dataTransfer.setData('text/plain',input);
+        event.dataTransfer.effectAllowed='move';
+        const bounds=row.getBoundingClientRect();
+        event.dataTransfer.setDragImage(row,event.clientX-bounds.left,event.clientY-bounds.top);
+        // 드래그 이미지가 만들어진 다음 프레임에 원래 카드를 빈자리로 표시합니다.
+        requestAnimationFrame(()=>{if(historyDragRow===row)row.classList.add('dragging');});
+      });
+      row.addEventListener('dragend',()=>{
+        draggedHistory=null;historyDragRow=null;row.classList.remove('dragging');
+        if(!historyDropSaved)renderResources();
+      });
+      row.append(button,select);$('history').append(row);
+    }else $('history').append(button);
   }
   if(!visible.length){
     const empty=element('div','history-empty');
@@ -114,6 +157,7 @@ function renderResources(){
   $('history-count').textContent=String(history.length);
   $('example-count').textContent=String(Object.values(examples).reduce((sum,items)=>sum+items.length,0));
   $('history-summary').textContent=filter?visible.length+'개의 검색 결과':history.length+'개의 저장한 질문';
+  updateHistoryTools();
   const view=resourceView||(history.length?'history':'examples');
   for(const name of ['examples','history']){
     const selected=view===name,tab=$('resource-tab-'+name);
@@ -124,6 +168,69 @@ function renderResources(){
   $('resource-context').textContent=view==='history'?names[current]+'에서 저장한 질문을 다시 열어 보세요.':names[current]+'의 필수 예시를 골라 바로 질문하세요.';
 
 }
+$('history').addEventListener('dragover',event=>{
+  if(!historyDragRow||busy)return;
+  event.preventDefault();event.dataTransfer.dropEffect='move';
+  const container=$('history');
+  const rows=[...container.querySelectorAll('.history-edit-row')];
+  const pointer=event.clientY-container.getBoundingClientRect().top;
+  const target=rows.find(row=>row!==historyDragRow&&pointer<row.offsetTop+row.offsetHeight/2)||null;
+  if(target===historyDragRow.nextElementSibling||(!target&&historyDragRow===container.lastElementChild))return;
+  const positions=new Map(rows.map(row=>[row,row.getBoundingClientRect().top]));
+  rows.forEach(row=>row.getAnimations().forEach(animation=>animation.cancel()));
+  container.insertBefore(historyDragRow,target);
+  for(const row of rows){
+    if(row===historyDragRow)continue;
+    const distance=positions.get(row)-row.getBoundingClientRect().top;
+    if(Math.abs(distance)>1)row.animate(
+      [{transform:'translateY('+distance+'px)'},{transform:'translateY(0)'}],
+      {duration:260,easing:'cubic-bezier(.22,.8,.24,1)'}
+    );
+  }
+});
+$('history').addEventListener('drop',async event=>{
+  if(!historyDragRow||busy)return;
+  event.preventDefault();
+  const preview=[...$('history').querySelectorAll('.history-edit-row')].map(row=>row.historyInput);
+  const visible=new Set(preview);
+  let index=0;
+  const order=history.map(input=>visible.has(input)?preview[index++]:input);
+  historyDropSaved=true;historyDragRow.classList.remove('dragging');
+  historyDragRow=null;draggedHistory=null;
+  if(order.some((input,i)=>input!==history[i]))await changeHistory('reorder',order);
+});
+function updateHistoryTools(){
+  $('history-edit').setAttribute('aria-pressed',String(historyEditing));
+  $('history-edit').querySelector('span').textContent=historyEditing?'완료':'편집';
+  $('history-edit').disabled=busy||featureLoading;
+  $('history-delete').hidden=!historyEditing;
+  $('history-delete').disabled=busy||!selectedHistory.size;
+  $('history-delete').textContent=selectedHistory.size?'선택 삭제 ('+selectedHistory.size+')':'선택 삭제';
+}
+async function changeHistory(action,items){
+  const feature=current;
+  setBusy(true);updateHistoryTools();
+  try{
+    const data=await api('/api/history',{feature,action,items});
+    workspace=data.workspace;history=data.history;selectedHistory.clear();
+    render();renderResources();
+    notice(action==='delete'?'선택한 기록을 삭제했어요.':'기록 순서를 저장했어요.');
+  }catch(error){
+    const message=error.message;
+    try{const data=await api('/api/state?feature='+feature);workspace=data.workspace;history=data.history;selectedHistory.clear();render();renderResources();}catch{}
+    notice(message,true);
+  }finally{setBusy(false);updateHistoryTools();}
+}
+$('history-edit').onclick=()=>{
+  if(busy||featureLoading)return;
+  historyEditing=!historyEditing;selectedHistory.clear();renderResources();
+};
+$('history-delete').onclick=async()=>{
+  if(busy||!selectedHistory.size)return;
+  if(!confirm('선택한 '+selectedHistory.size+'개의 학습 기록과 저장된 답변을 삭제할까요?'))return;
+  await changeHistory('delete',[...selectedHistory]);
+};
+
 function setBusy(value){
   busy=value;const locked=busy||featureLoading;
   $('app').classList.toggle('is-thinking',busy);
@@ -132,11 +239,14 @@ function setBusy(value){
   document.querySelectorAll('[data-feature]').forEach(el=>el.disabled=busy);
   document.querySelectorAll('.resource-button').forEach(el=>el.disabled=locked);
   $('composer').setAttribute('aria-busy',String(locked));
+  document.querySelectorAll('.history-edit-row input').forEach(el=>el.disabled=locked);
+  updateHistoryTools();
   if(!value)notice($('notice').textContent,$('notice').classList.contains('error'));
 }
 async function selectFeature(name){
   if(busy||!Object.hasOwn(names,name))return;
   const token=++generation,minimum=new Promise(resolve=>setTimeout(resolve,1000));
+  historyEditing=false;selectedHistory.clear();
   featureLoading=true;current=name;workspace=null;examples={};history=[];
   $('feature-name').textContent=names[name];$('context-label').textContent=names[name];setQuestion('');$('filter').value='';
   document.querySelectorAll('[data-feature]').forEach(el=>{el.classList.toggle('active',el.dataset.feature===name);el.setAttribute('aria-current',el.dataset.feature===name?'page':'false');});
@@ -359,3 +469,200 @@ for(const button of document.querySelectorAll('#navigation .nav-items button,#lo
   document.addEventListener('visibilitychange',()=>{if(document.hidden)hide();});
   window.addEventListener('blur',hide);pointer.addEventListener('change',hide);
 })();
+
+const topics={python:'Python',task:'Git 작업순서',command:'Git 명령어'};
+let dashboardPage=0, topic='all', dashboardRequest=0;
+
+function toggleDashboard(open){
+  dashboardRequest++;
+  $('dashboard').hidden=!open;
+  $('app').classList.toggle('dashboard-open',open);
+  $('dashboard-open').setAttribute('aria-pressed',String(open));
+  if(open){
+    setResources(false);
+    loadDashboard(0);
+  }else resizeQuestion();
+}
+
+const reactionFilter=$('dash-reaction');
+const reactions = {
+  unknown:['😵','모르겠어요'], hard:['😓','어려워요'],
+  unsure:['🤔','애매해요'], important:['⭐','중요해요']
+};
+
+function dashboardCard({source,answer,feature,key,reaction=''}){
+  const sections=answer.split(/^###\s+[^\n]+\n/m);
+  const summary=(sections[1]||answer).replace(/```[\s\S]*?```/g,'').replace(/[*#`]/g,'').trim();
+  const example=sections.slice(3).join('\n')||answer;
+  const code=example.match(/```[^\n]*\n([\s\S]*?)```/)?.[1]||example.match(/`([^`\n]+)`/)?.[1];
+  const firstLine=source.trim().split('\n')[0];
+  const keyword=sections[1]?.match(/`([^`\n]{2,32})`/)?.[1];
+  const title=feature==='command'||firstLine.length<20 ? firstLine : keyword||firstLine;
+  const card=element('button','dash-card');
+  card.append(element('span','dash-subject',topics[feature]),element('strong','',title),
+    element('span','dash-summary',summary));
+  if(code)card.append(element('code','',code.trim().split('\n').slice(0,2).join('\n')));
+  card.onclick=()=>{
+    const body=$('dash-body');
+    body.replaceChildren(element('pre','',source));
+    markdown(body,answer);
+    $('dash-detail').showModal();
+    $('dash-detail').scrollTop=0;
+  };
+  const tile=element('div','dash-tile');
+  tile.append(card);
+  attachReaction(tile,card,key,reaction,title,false);
+  return tile;
+}
+
+document.addEventListener('pointerdown',event=>{
+  for(const picker of document.querySelectorAll('.reaction-picker:not([hidden])')){
+    const toggle=picker.previousElementSibling;
+    if(picker.contains(event.target)||toggle.contains(event.target))continue;
+    picker.hidden=true;
+    toggle.setAttribute('aria-expanded','false');
+  }
+},true);
+
+function paintReaction(button,value,emoji){
+  button.replaceChildren(value==='unknown'||value==='unsure'
+    ? element('span','emoji-'+value,emoji) : emoji);
+}
+
+function attachReaction(tile,card,key,reaction,title,isQuestion){
+  const toggle=element('button','reaction-toggle');
+  const picker=element('div','reaction-picker');
+  picker.hidden=true;
+  function refresh(){
+    const selected=reactions[reaction];
+    paintReaction(toggle,reaction,selected ? selected[0] : '☺');
+    toggle.title=selected ? selected[1]+' · 감정표현 변경' : '감정표현 추가';
+    toggle.setAttribute('aria-label',title+' '+toggle.title);
+    toggle.setAttribute('aria-expanded',String(!picker.hidden));
+    for(const option of picker.children){
+      option.setAttribute('aria-pressed',String(option.dataset.value===reaction));
+    }
+  }
+  for(const [value,[emoji,label]] of Object.entries(reactions)){
+    const option=element('button','');
+    paintReaction(option,value,emoji);
+    if(!isQuestion)option.append(' '+label);
+    option.setAttribute('aria-label',label);
+    option.dataset.value=value;
+    option.title=label+' · 다시 선택하면 해제됩니다';
+    option.onclick=async()=>{
+      if(toggle.disabled)return;
+      picker.hidden=true;
+      toggle.disabled=true;
+      try{
+        const result=await api('/api/dashboard/reaction',{key,reaction:reaction===value?'':value});
+        reaction=result.reaction;
+        if(workspace?.key===key)workspace.reaction=reaction;
+        document.querySelectorAll('.reaction-toggle').forEach(other=>{
+          if(other.recordKey===key)other.syncReaction(reaction);
+        });
+        if(!$('dashboard').hidden && reactionFilter.value && reaction!==reactionFilter.value){
+          loadDashboard(dashboardPage);
+        }
+      }catch(error){
+        window.alert(error.message);
+      }finally{
+        toggle.disabled=false;
+        refresh();
+      }
+    };
+    picker.append(option);
+  }
+  toggle.onclick=()=>{picker.hidden=!picker.hidden;refresh();};
+  tile.onfocusout=event=>{
+    if(!tile.contains(event.relatedTarget)){picker.hidden=true;refresh();}
+  };
+  tile.onkeydown=event=>{
+    if(event.key==='Escape'){picker.hidden=true;refresh();toggle.focus();}
+  };
+  card.addEventListener('click',()=>{picker.hidden=true;refresh();});
+  toggle.recordKey=key;
+  toggle.syncReaction=value=>{reaction=value;refresh();};
+  if(isQuestion){
+    const tools=element('div','question-reactions');
+    tools.append(toggle,picker);
+    tile.append(tools);
+  }else tile.append(toggle,picker);
+  refresh();
+}
+
+async function loadDashboard(page){
+  const id=++dashboardRequest;
+  const grid=$('dash-grid');
+  const status=element('p','dash-status','학습 기록을 불러오는 중…');
+  grid.replaceChildren(status);
+  grid.scrollTop=0;
+  $('dash-prev').disabled=$('dash-next').disabled=true;
+  $('dash-number').textContent=String(page+1);
+  for(const tab of document.querySelectorAll('[data-topic]')){
+    tab.setAttribute('aria-pressed',String(tab.dataset.topic===topic));
+  }
+  try{
+    const data=await api('/api/dashboard?feature='+topic+'&page='+page+(reactionFilter.value?'&reaction='+reactionFilter.value:''));
+    if(id!==dashboardRequest)return;
+    if(reactionFilter.value && page>0 && !data.cards.length)return loadDashboard(page-1);
+    dashboardPage=page;
+    $('dash-prev').disabled=page===0;
+    $('dash-next').disabled=!data.more;
+    if(data.cards.length)grid.replaceChildren(...data.cards.map(dashboardCard));
+    else status.textContent=reactionFilter.value?'이 이모지로 표시한 기록이 없어요.':'아직 저장된 학습 기록이 없어요.';
+  }catch(error){
+    if(id!==dashboardRequest)return;
+    status.textContent='학습 기록을 불러오지 못했어요. ';
+    const retry=element('button','','다시 시도');
+    retry.onclick=()=>loadDashboard(page);
+    status.append(retry);
+  }
+}
+$('dashboard-open').onclick=()=>toggleDashboard($('dashboard').hidden);
+const choices=$('dash-choices');
+function showChoices(open){
+  choices.hidden=!open;
+  reactionFilter.setAttribute('aria-expanded',String(open));
+}
+reactionFilter.onclick=()=>showChoices(choices.hidden);
+for(const [value,[emoji,label]] of Object.entries({'':['전체','전체'],...reactions})){
+  const option=element('button','');
+  paintReaction(option,value,emoji);
+  option.value=value;
+  option.title=label;
+  option.setAttribute('aria-label',label);
+  option.setAttribute('aria-pressed',String(!value));
+  option.onclick=()=>{
+    reactionFilter.value=value;
+    paintReaction(reactionFilter,value,value?emoji:'☺');
+    reactionFilter.title='이모지 필터 · '+label;
+    reactionFilter.setAttribute('aria-label',reactionFilter.title);
+    for(const item of choices.children)item.setAttribute('aria-pressed',String(item===option));
+    showChoices(false);
+    reactionFilter.focus();
+    loadDashboard(0);
+  };
+  choices.append(option);
+}
+document.addEventListener('click',event=>{
+  if(!choices.hidden && !choices.contains(event.target) && event.target!==reactionFilter)showChoices(false);
+});
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!choices.hidden){
+    showChoices(false);
+    reactionFilter.focus();
+  }
+});
+choices.parentElement.addEventListener('focusout',event=>{
+  if(!choices.contains(event.relatedTarget)&&event.relatedTarget!==reactionFilter)showChoices(false);
+});
+$('dash-close').onclick=()=>$('dash-detail').close();
+$('dash-prev').onclick=()=>loadDashboard(dashboardPage-1);
+$('dash-next').onclick=()=>loadDashboard(dashboardPage+1);
+for(const tab of document.querySelectorAll('[data-topic]')){
+  tab.onclick=()=>{topic=tab.dataset.topic;loadDashboard(0);};
+}
+for(const menu of document.querySelectorAll('[data-feature]')){
+  menu.addEventListener('click',()=>toggleDashboard(false));
+}

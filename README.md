@@ -312,3 +312,26 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-14 | 로그아웃 별빛을 상단 메뉴와 같은 직선 방사형으로 조정 | web/app.js, README.md | 상단 메뉴의 입자 크기와 속도 곡선을 역방향으로 적용하고 검은 중심과 은빛 잔광으로 표현 |
 | 2026-12-14 | 로그아웃 별빛을 사이드바 안으로 축소 | web/app.js, README.md | 아이콘 중심과 패널 경계 사이의 거리에서 잔광 여백을 빼고 반경과 별 개수를 축소 |
 | 2026-12-14 | 화면 수정 사항을 main에 커밋·푸시 | README.md, web/app.css, web/app.js | 질문 말풍선 색상과 사이드바 별빛 애니메이션 변경을 취합 |
+| 2026-12-14 | 연필 편집 모드에서 기록 삭제와 드래그 정렬 | web/index.html, web/app.js, web/app.css, web_server.py, learning_store.py, test_web.py, README.md | 상단 편집 버튼으로 선택 삭제와 순서 이동을 활성화하고 계정별로 저장 |
+| 2026-12-14 | 기록 드래그 시 iOS 홈 화면처럼 정렬 미리보기 | web/app.js, web/app.css, README.md | 드래그 중 빈자리를 이동하고 주변 기록이 부드럽게 밀려나도록 적용하며 놓을 때 순서 저장 |
+| 2026-12-14 | 기록 카드를 직접 드래그하고 체크박스를 우측 상단으로 이동 | web/app.js, web/app.css, README.md | 편집 모드의 왼쪽 손잡이를 제거하고 카드 전체 드래그 및 우측 상단 선택 표시 적용 |
+| 2026-12-14 | 현재 학습 표시를 키워드 위 NEW 표시로 변경 | web/app.js, web/app.css, README.md | 최근에 연 학습 기록의 키워드 위에 검은 배경과 흰 글씨 NEW 배지를 표시하고 편집 체크박스 공간 확보 |
+| 2026-12-14 | NEW 배지를 과목명 옆으로 이동 | web/app.js, web/app.css, README.md | 키워드 위치를 복원하고 과목명과 NEW를 같은 줄에 배치 |
+| 2026-12-14 | NEW 배지에 흰색 테두리 추가 | web/app.css, README.md | 검은 배경 NEW 배지에 1px 흰색 테두리 적용 |
+| 2026-12-14 | NEW 글씨와 테두리를 노란색으로 변경 | web/app.css, README.md | NEW 배지의 글자색과 테두리색에 노란색 적용 |
+| 2026-12-14 | History Dashboard 5열 4행 구성 요청 | docs/superpowers/specs/2026-12-14-history-dashboard-design.md, README.md | 키워드 카드 20개를 한 화면에 표시하는 설계 정리 |
+| 2026-12-14 | INSTEP 심볼로 History Dashboard 열기 | web/index.html, web/app.css, web/app.js, web_server.py, test_web.py, README.md | 계정별 최근 기록을 20개씩 표시하고 과목 필터와 원문 보기 추가 |
+| 2026-12-14 | 대시보드 상세 화면의 질문과 답변 구분 및 글자 축소 | web/app.css, README.md | 입력 원문은 남색 박스, 소제목은 밝은 파란색과 세로선, 본문은 13px 회색으로 정리 |
+| 2026-12-14 | 대시보드 카드별 감정표현 추가 | web/app.js, web/app.css, web_server.py, learning_store.py, test_web.py, README.md | 네 가지 이모지 선택·변경·해제와 계정별 저장 및 기록 삭제 시 정리 |
+| 2026-12-14 | 대시보드 중요 기록 모아보기 | web/index.html, web/app.js, web/app.css, web_server.py, test_web.py, README.md | 계정 전체 기록에서 중요 표시를 과목별로 필터링하고 해제 시 목록 갱신 |
+| 2026-12-14 | 감정표현별 모아보기 | web/index.html, web/app.js, web/app.css, web_server.py, test_web.py, README.md | 과목과 별도로 감정표현 드롭다운에서 네 가지 이모지를 선택하고 과목별로 함께 필터링 |
+| 2026-12-14 | 대시보드 이모지 필터 위치와 모션 변경 | web/index.html, web/app.css, web/app.js, README.md | 페이지 이동 왼쪽에 선택한 이모지를 표시하고 누르면 가로 선택창이 펼쳐지도록 변경 |
+| 2026-12-14 | 이모지 선택창을 왼쪽으로 펼치기 | web/app.css, README.md | 버튼과 같은 높이에서 왼쪽으로 확장하고 작은 화면에 맞춰 폭 조정 |
+| 2026-12-14 | 메인 해설을 세로 3행으로 변경하고 글자 크기 조정 | web/app.css, README.md | 세 과목 해설을 한 열로 배치하고 소제목 14px, 본문 13px, 코드 12px 적용 |
+| 2026-12-14 | 메인 해설 색상을 대시보드 상세 화면에 맞춤 | web/app.css, README.md | 남색 질문 배경, 짙은 회색 해설 카드, 연한 파란 소제목과 강조색 적용 |
+| 2026-12-14 | 설명과 비유는 나란히, 예시는 다음 행에 배치 | web/app.css, README.md | 메인 영역이 680px 이상이면 설명과 비유를 두 열로 정렬하고 예시는 전체 너비로 표시 |
+| 2026-12-14 | 메인 해설 글자 크기 5px 확대 | web/app.css, README.md | 질문·본문 18px, 소제목 19px, 코드 예시 17px 적용 |
+| 2026-12-14 | 메인 글씨는 기존보다 2px 확대하고 질문 왼쪽 정렬 | web/app.css, README.md | 질문과 본문 15px, 소제목 16px, 코드 14px로 조정하고 질문 박스를 답변 왼쪽에 맞춤 |
+| 2026-12-14 | 질문 박스 크기를 텍스트에 맞게 조정 | web/app.css, README.md | 짧은 질문은 내용만큼 줄이고 긴 입력은 최대 너비에서 줄바꿈 |
+| 2026-12-14 | 질문 박스 글자만 2px 확대 | web/app.css, README.md | 질문 글자 크기를 15px에서 17px로 변경 |
+| 2026-12-14 | 질문 옆에서 오른쪽으로 이모지 선택창 열기 | web/app.js, web/app.css, web_server.py, test_web.py, README.md | 원 질문과 후속 질문에서 대시보드 카드의 감정표현 선택·변경·해제 및 동기화 |

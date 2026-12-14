@@ -14,6 +14,43 @@ class WebTests(unittest.TestCase):
         with self.client.session_transaction() as s:s.update(owner=owner,csrf='csrf')
     def ask(self,**body):
         return self.client.post('/api/ask',json=body,headers={'X-CSRF-Token':'csrf'})
+    def test_dashboard_reaction_filters(self):
+        self.login()
+        for value in ('unknown','hard','unsure','important'):
+            with self.subTest(value=value), patch('cloud_store.CloudStore.request') as query:
+                query.side_effect = [[dict(feature='reaction_a',state=value),dict(feature='reaction_b',state='')],[]]
+                result=self.client.get('/api/dashboard?reaction='+value)
+                self.assertEqual(result.status_code,200)
+                self.assertEqual(query.call_args.args[2]['key'],'in.(a)')
+        self.assertEqual(self.client.get('/api/dashboard?reaction=invalid').status_code,400)
+
+    def test_important_dashboard(self):
+        self.login()
+        rows = [dict(feature='reaction_'+str(i), state='important') for i in range(21)]
+        rows.append(dict(feature='reaction_other', state='hard'))
+        ranked = [dict(key=str(i), used=f'{i:02}') for i in range(21)]
+        answer = dict(key='0', feature=FEATURES['python'].__name__, inputs=['range'], answer='설명')
+        with patch('cloud_store.CloudStore.request', side_effect=[rows, ranked, [answer]]) as query:
+            result = self.client.get('/api/dashboard?feature=python&important=1&page=1').json
+            self.assertEqual(result['cards'][0]['reaction'], 'important')
+            self.assertNotIn('other', query.call_args_list[1].args[2]['key'])
+            self.assertEqual(query.call_args.args[2]['key'], 'in.(0)')
+            self.assertNotIn('feature_1', query.call_args.args[2]['or'])
+
+    def test_dashboard(self):
+        self.assertEqual(self.client.get('/api/dashboard').status_code,401)
+        self.login()
+        fn=FEATURES['python']
+        rows=[dict(key='a'*64,feature=fn.__name__, inputs=['range(3)'], answer='설명')]*21
+        with patch('cloud_store.CloudStore.request',side_effect=[rows,[{'feature':'reaction_'+'a'*64,'state':'important'}]]) as query:
+            data=self.client.get('/api/dashboard?feature=python&page=1').json
+            self.assertTrue(data['more'])
+            self.assertEqual(len(data['cards']),20)
+            self.assertEqual(query.call_args_list[0].args[2]['offset'],20)
+            self.assertEqual(data['cards'][0]['reaction'],'important')
+            self.assertEqual(data['cards'][0]['feature'],'python')
+            self.assertEqual(self.client.get('/api/dashboard?feature=bad').status_code,400)
+
     def test_anonymous_and_csrf(self):
         self.assertEqual(self.client.get('/api/state?feature=python').status_code,401)
         self.login()
@@ -80,17 +117,22 @@ class WebTests(unittest.TestCase):
         self.login('alice')
         owners=[]
         def cached(*args):owners.append(storage.get().owner);return 'stored answer'
-        with patch('web_server.store.get_answer',side_effect=cached),patch('web_server.store.forget_workspace'),patch('web_server.store.save_workspace'),patch('web_server.store.saved_inputs',return_value=[]):
+        with patch('cloud_store.CloudStore.load_workspace',return_value=None),patch('web_server.store.get_answer',side_effect=cached),patch('web_server.store.forget_workspace'),patch('web_server.store.save_workspace'),patch('web_server.store.saved_inputs',return_value=[]):
             self.assertTrue(self.ask(feature='command',text='git add .').json['cached'])
             self.login('bob');self.ask(feature='command',text='git add .')
         self.assertEqual(owners,['alice','bob']);self.assertIsNone(storage.get())
     def test_follow_uses_server_history(self):
         self.login()
         saved={'source':'print(1)','history':[{'role':'assistant','content':'first'}]}
-        with patch('web_server.store.load_workspace',return_value=saved),patch('web_server.store.get_answer',return_value='follow') as cached,patch('web_server.store.save_workspace'),patch('web_server.store.saved_inputs',return_value=[]):
+        with patch('cloud_store.CloudStore.load_workspace',return_value='hard') as reaction,patch('web_server.store.load_workspace',return_value=saved),patch('web_server.store.get_answer',return_value='follow') as cached,patch('web_server.store.save_workspace'),patch('web_server.store.saved_inputs',return_value=[]):
             result=self.ask(feature='python',text='왜?',follow=True,source='malicious',history=[])
             self.assertEqual(cached.call_args.args[1],('print(1)',saved['history'],'왜?'))
             self.assertEqual(len(result.json['workspace']['history']),3)
+            from learning_store import identity
+            key = identity(FEATURES['python'], ('print(1)',))[0]
+            self.assertEqual(result.json['workspace']['key'],key)
+            self.assertEqual(result.json['workspace']['reaction'],'hard')
+            reaction.assert_called_once_with('reaction_'+key,'v1')
     def test_failed_generation_not_saved(self):
         self.login()
         with patch('web_server.store.forget_workspace') as clear, patch('web_server.store.get_answer',return_value=None), patch('web_server.store.save_answer') as save, patch.dict(FEATURES['command'].__globals__,{'chat':lambda *a,**kw: (_ for _ in ()).throw(RuntimeError('private detail'))}):
@@ -122,5 +164,53 @@ class WebTests(unittest.TestCase):
         self.assertIn("frame-ancestors 'none'",response.headers['Content-Security-Policy'])
         response.close()
         self.assertEqual(self.client.get('/assets/secrets.toml').status_code,404)
+
+    def test_history_edit_auth_and_validation(self):
+        self.assertEqual(self.client.post('/api/history',json={}).status_code,401)
+        self.login()
+        self.assertEqual(self.client.post('/api/history',json={}).status_code,403)
+        headers={'X-CSRF-Token':'csrf'}
+        for items in (None,[],['x','x'],[123]):
+            response=self.client.post('/api/history',json={'feature':'python','action':'delete','items':items},headers=headers)
+            self.assertEqual(response.status_code,400)
+
+    def test_history_order_persistence_and_account_scope(self):
+        from cloud_store import CloudStore
+        import learning_store as store
+        self.login()
+        with patch.object(CloudStore,'saved_inputs',return_value=['a','b']),patch.object(CloudStore,'load_workspace',return_value=None),patch.object(CloudStore,'save_workspace') as save:
+            response=self.client.post('/api/history',json={'feature':'python','action':'reorder','items':['b','a']},headers={'X-CSRF-Token':'csrf'})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(save.call_args.args[-1],['b','a'])
+            self.assertTrue(save.call_args.args[0].startswith('history_order:'))
+        with patch.object(CloudStore,'saved_inputs',return_value=['a','b']),patch.object(CloudStore,'load_workspace',return_value=None),patch.object(CloudStore,'save_workspace') as save:
+            response=self.client.post('/api/history',json={'feature':'python','action':'reorder','items':['foreign']},headers={'X-CSRF-Token':'csrf'})
+            self.assertEqual(response.status_code,400);save.assert_not_called()
+
+    def test_history_delete_clears_current_workspace(self):
+        from cloud_store import CloudStore
+        self.login()
+        with patch.object(CloudStore,'request',return_value=[] ) as request,patch.object(CloudStore,'load_workspace',return_value={'source':'a'}),patch.object(CloudStore,'forget_workspace') as clear,patch.object(CloudStore,'saved_inputs',return_value=[]):
+            response=self.client.post('/api/history',json={'feature':'python','action':'delete','items':['a']},headers={'X-CSRF-Token':'csrf'})
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(request.call_args.args[0],'DELETE')
+            self.assertEqual(request.call_args.args[2]['inputs->>0'],'eq.a')
+            clear.assert_any_call('reaction_'+__import__('learning_store').identity(FEATURES['python'],('a',))[0])
+            clear.assert_any_call(FEATURES['python'].__name__)
+
+    def test_dashboard_reaction(self):
+        self.login()
+        def submit(value):
+            return self.client.post('/api/dashboard/reaction',json={'key':'a'*64,'reaction':value},
+                                    headers={'X-CSRF-Token':'csrf'})
+        self.assertEqual(submit('invalid').status_code,400)
+        with patch('cloud_store.CloudStore.request',return_value=[]) as query:
+            self.assertEqual(submit('hard').status_code,404)
+            query.assert_called_once()
+        with patch('cloud_store.CloudStore.request',return_value=[{'key':'a'*64}]) as query:
+            self.assertEqual(submit('hard').status_code,200)
+            self.assertEqual(query.call_args.args[3]['state'],'hard')
+            self.assertEqual(submit('').status_code,200)
+            self.assertEqual(query.call_args.args[0],'DELETE')
 
 if __name__=='__main__':unittest.main()

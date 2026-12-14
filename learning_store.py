@@ -65,11 +65,39 @@ def save_answer(feature, inputs, answer):
 
 def saved_inputs(feature):
     if cloud := storage.get():
-        return cloud.saved_inputs(feature.__name__, signature(feature))
+        values = cloud.saved_inputs(feature.__name__, signature(feature))
+        order = cloud.load_workspace("history_order:" + feature.__name__, signature(feature)) or []
+        return [item for item in order if item in values] + [item for item in values if item not in order]
     with closing(connect()) as db:
         rows = db.execute("SELECT inputs FROM answers WHERE feature=? AND signature=? AND initial=1 ORDER BY used DESC,rowid DESC",
                           (feature.__name__, signature(feature))).fetchall()
     return [json.loads(row[0])[0] for row in rows]
+
+
+def edit_history(feature, order=None, deleted=None):
+    cloud = storage.get()
+    if cloud is None:
+        raise ValueError("계정에 로그인한 뒤 기록을 편집해 주세요.")
+    version = signature(feature)
+    if deleted:
+        # 질문 원문이 같은 초기 해설과 후속 답변의 캐시를 함께 삭제합니다.
+        for text in deleted:
+            cloud.request("DELETE", "learning_answers",
+                          {"feature": "eq." + feature.__name__, "signature": "eq." + version,
+                           "inputs->>0": "eq." + text})
+            cloud.forget_workspace("reaction_" + identity(feature, (text,))[0])
+        order_key = "history_order:" + feature.__name__
+        order = cloud.load_workspace(order_key, version)
+        if isinstance(order, list):
+            cloud.save_workspace(order_key, version, [item for item in order if item not in deleted])
+        workspace = load_workspace(feature)
+        if workspace and workspace.get("source", "").strip() in deleted:
+            forget_workspace(feature)
+        return
+    existing = saved_inputs(feature)
+    if len(order) != len(existing) or set(order) != set(existing):
+        raise ValueError("기록이 변경되었습니다. 새로고침한 뒤 다시 정렬해 주세요.")
+    cloud.save_workspace("history_order:" + feature.__name__, version, order)
 
 
 def save_workspace(feature, state):

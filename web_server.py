@@ -148,12 +148,122 @@ def create_app(config=None):
             raise ValueError("학습 메뉴를 선택해 주세요.")
         return FEATURES[name]
 
+    def reaction_keys(filters, page, reaction):
+        cloud = store.storage.get()
+        ranked = []
+        offset = 0
+        while True:
+            reactions = cloud.request("GET", "learning_workspaces", {
+                "feature": "like.reaction_*", "select": "feature,state",
+                "order": "feature.asc", "limit": 100, "offset": offset,
+            })
+            keys = [row["feature"].removeprefix("reaction_") for row in reactions
+                    if row["state"] == reaction and row["feature"].startswith("reaction_")]
+            for start in range(0, len(keys), 50):
+                ranked.extend(cloud.request("GET", "learning_answers", {
+                    **filters, "key": "in.(" + ",".join(keys[start:start+50]) + ")",
+                    "select": "key,used",
+                }))
+            if len(reactions) < 100:
+                break
+            offset += len(reactions)
+        ranked.sort(key=lambda row: row["key"])
+        ranked.sort(key=lambda row: row["used"], reverse=True)
+        return [row["key"] for row in ranked[page*20:page*20+21]]
+
+    @app.get("/api/dashboard")
+    @protected
+    def dashboard():
+        subject = request.args.get("feature", "all")
+        page = int(request.args.get("page", "0"))
+        if not 0 <= page <= 100000:
+            raise ValueError("페이지 번호를 확인해 주세요.")
+        subjects = FEATURES if subject == "all" else {subject: feature(subject)}
+        names = {fn.__name__: name for name, fn in subjects.items()}
+        filters = [f"and(feature.eq.{fn.__name__},signature.eq.{store.signature(fn)})"
+                   for fn in subjects.values()]
+        query = {"initial": "eq.true", "or": "(" + ",".join(filters) + ")"}
+        default_filter = "important" if request.args.get("important") == "1" else ""
+        reaction = request.args.get("reaction", default_filter)
+        if reaction not in ("", "unknown", "hard", "unsure", "important"):
+            raise ValueError("감정표현을 확인해 주세요.")
+        if reaction:
+            keys = reaction_keys(query, page, reaction)
+            if not keys:
+                return jsonify(cards=[], more=False)
+            query["key"] = "in.(" + ",".join(keys) + ")"
+        rows = store.storage.get().request("GET", "learning_answers", {
+            **query, "select": "key,feature,inputs,answer", "order": "used.desc,key.asc",
+            "limit": 21, "offset": 0 if reaction else page * 20,
+        })
+        cards = [dict(key=row["key"], feature=names[row["feature"]], source=row["inputs"][0],
+                      answer=row["answer"]) for row in rows[:20]]
+        if reaction:
+            for card in cards:
+                card["reaction"] = reaction
+        elif cards:
+            keys = ",".join("reaction_" + card["key"] for card in cards)
+            reactions = store.storage.get().request("GET", "learning_workspaces", {
+                "feature": f"in.({keys})", "select": "feature,state"
+            })
+            saved = {row["feature"]: row["state"] for row in reactions}
+            for card in cards:
+                card["reaction"] = saved.get("reaction_" + card["key"], "")
+        return jsonify(cards=cards, more=len(rows)>20)
+
+    @app.post("/api/dashboard/reaction")
+    @protected
+    def set_reaction():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ValueError("학습 기록을 확인해 주세요.")
+        key, reaction = data.get("key"), data.get("reaction")
+        if (not isinstance(key, str) or len(key) != 64 or any(c not in "0123456789abcdef" for c in key)
+                or reaction not in ("", "unknown", "hard", "unsure", "important")):
+            raise ValueError("감정표현을 확인해 주세요.")
+        cloud = store.storage.get()
+        if not cloud.request("GET", "learning_answers", {
+                "key": "eq." + key, "initial": "eq.true", "select": "key"}):
+            return jsonify(error="기록을 찾을 수 없어요."), 404
+        if reaction:
+            cloud.save_workspace("reaction_" + key, "v1", reaction)
+        else:
+            cloud.forget_workspace("reaction_" + key)
+        return jsonify(reaction=reaction)
+
+    def with_reaction(fn, workspace):
+        if not workspace:
+            return workspace
+        key = store.identity(fn, (workspace["source"],))[0]
+        reaction = store.storage.get().load_workspace("reaction_" + key, "v1")
+        return {**workspace, "key": key, "reaction": reaction or ""}
+
     @app.get("/api/state")
     @protected
     def get_state():
         name = request.args.get("feature")
         fn = feature(name)
-        return jsonify(workspace=store.load_workspace(fn), history=store.saved_inputs(fn), examples=EXAMPLES[name])
+        return jsonify(workspace=with_reaction(fn, store.load_workspace(fn)), history=store.saved_inputs(fn), examples=EXAMPLES[name])
+
+    @app.post("/api/history")
+    @protected
+    def update_history():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ValueError("기록 편집 내용을 확인해 주세요.")
+        fn = feature(data.get("feature"))
+        action = data.get("action")
+        items = data.get("items")
+        if action not in ("delete", "reorder") or not isinstance(items, list) or not items or any(
+                not isinstance(item, str) or not item.strip() or len(item) > 12000 for item in items):
+            raise ValueError("편집할 기록을 선택해 주세요.")
+        if len(set(items)) != len(items):
+            raise ValueError("중복된 기록을 확인해 주세요.")
+        if action == "delete":
+            store.edit_history(fn, deleted=items)
+        else:
+            store.edit_history(fn, order=items)
+        return jsonify(workspace=with_reaction(fn, store.load_workspace(fn)), history=store.saved_inputs(fn))
 
     @app.post("/api/ask")
     @protected
@@ -192,7 +302,7 @@ def create_app(config=None):
         else:
             workspace = {"source": text, "answer": answer}
         store.save_workspace(fn, workspace)
-        return jsonify(workspace=workspace, cached=cached, history=store.saved_inputs(fn))
+        return jsonify(workspace=with_reaction(fn, workspace), cached=cached, history=store.saved_inputs(fn))
 
     @app.errorhandler(ValueError)
     def invalid(error):
