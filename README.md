@@ -219,3 +219,5 @@ Vercel `sesac-miniapp` 프로젝트는 이 저장소의 `main`에 연결합니�
 Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화, Framework `Flask`입니다. `deployment/vercel.json`의 빌드 명령이 `prepare.py --git`을 실행해 공통 원본에서 웹 실행 파일과 정적 파일만 복사합니다. 웹 전용 의존성을 사용하므로 Streamlit 패키지를 웹 서버에 포함하지 않습니다. 자동 배포 시 `.local` 폴더나 수동 배포 결과를 커밋할 필요가 없습니다. API 키·Google 로그인·Supabase 비밀 값은 기존 Vercel Production 환경 변수를 사용합니다.
 
 | 2026-12-14 | main에 커밋·푸시하면 Vercel에 자동 배포되도록 연결 | deployment/prepare.py, deployment/main.py, deployment/vercel.json, README.md 및 이전 웹 전환 파일 | 기존 프로젝트의 GitHub 연결과 main 자동 배포를 구성하고 웹 전용 빌드를 추가 |
+
+| 2026-12-14 | 인증 후 기존 Vercel 프로젝트의 GitHub 연결과 자동 배포 확인 | README.md | main 저장소 연결 및 루트 밖 소스 변경도 빌드하도록 설정하고 Git 푸시로 배포를 확인 |
