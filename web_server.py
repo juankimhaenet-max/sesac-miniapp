@@ -148,7 +148,7 @@ def create_app(config=None):
             raise ValueError("학습 메뉴를 선택해 주세요.")
         return FEATURES[name]
 
-    def reaction_keys(filters, page, reaction):
+    def reaction_keys(filters, reaction):
         cloud = store.storage.get()
         ranked = []
         offset = 0
@@ -169,7 +169,43 @@ def create_app(config=None):
             offset += len(reactions)
         ranked.sort(key=lambda row: row["key"])
         ranked.sort(key=lambda row: row["used"], reverse=True)
-        return [row["key"] for row in ranked[page*20:page*20+21]]
+        return [row["key"] for row in ranked]
+
+    def ordered_keys(query, order, reaction=""):
+        if reaction:
+            keys = reaction_keys(query, reaction)
+        else:
+            keys = []
+            while True:
+                batch = store.storage.get().request("GET", "learning_answers", {
+                    **query, "select": "key", "order": "used.desc,key.asc",
+                    "limit": 500, "offset": len(keys)})
+                keys.extend(row["key"] for row in batch)
+                if len(batch) < 500:
+                    break
+        current, known = set(keys), set(order)
+        return [k for k in keys if k not in known] + [k for k in order if k in current]
+
+    @app.post("/api/dashboard/order")
+    @protected
+    def dashboard_order():
+        data = request.get_json(silent=True)
+        items = data.get("items") if isinstance(data, dict) else None
+        if (not isinstance(items, list) or not 2 <= len(items) <= 20
+                or not all(isinstance(k, str) for k in items) or len(set(items)) != len(items)):
+            raise ValueError("정렬할 카드를 확인해 주세요.")
+        cloud = store.storage.get()
+        order = cloud.load_workspace("dashboard_order", "v1") or []
+        filters = [f"and(feature.eq.{fn.__name__},signature.eq.{store.signature(fn)})"
+                   for fn in FEATURES.values()]
+        keys = ordered_keys({"initial":"eq.true", "or":"(" + ",".join(filters) + ")"}, order)
+        chosen = set(items)
+        if not chosen.issubset(keys):
+            raise ValueError("학습 기록이 바뀌었습니다. 다시 시도해 주세요.")
+        replacements = iter(items)
+        cloud.save_workspace("dashboard_order", "v1",
+                             [next(replacements) if k in chosen else k for k in keys])
+        return jsonify(ok=True)
 
     @app.get("/api/dashboard")
     @protected
@@ -187,15 +223,19 @@ def create_app(config=None):
         reaction = request.args.get("reaction", default_filter)
         if reaction not in ("", "unknown", "hard", "unsure", "important"):
             raise ValueError("감정표현을 확인해 주세요.")
-        if reaction:
-            keys = reaction_keys(query, page, reaction)
+        order = store.storage.get().load_workspace("dashboard_order", "v1") or []
+        keys = []
+        if reaction or order:
+            keys = ordered_keys(query, order, reaction)[page*20:page*20+21]
             if not keys:
                 return jsonify(cards=[], more=False)
             query["key"] = "in.(" + ",".join(keys) + ")"
         rows = store.storage.get().request("GET", "learning_answers", {
             **query, "select": "key,feature,inputs,answer", "order": "used.desc,key.asc",
-            "limit": 21, "offset": 0 if reaction else page * 20,
+            "limit": 21, "offset": 0 if keys else page * 20,
         })
+        if keys:
+            rows.sort(key=lambda row: keys.index(row["key"]))
         cards = [dict(key=row["key"], feature=names[row["feature"]], source=row["inputs"][0],
                       answer=row["answer"]) for row in rows[:20]]
         if reaction:

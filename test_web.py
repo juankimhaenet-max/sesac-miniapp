@@ -14,7 +14,8 @@ class WebTests(unittest.TestCase):
         with self.client.session_transaction() as s:s.update(owner=owner,csrf='csrf')
     def ask(self,**body):
         return self.client.post('/api/ask',json=body,headers={'X-CSRF-Token':'csrf'})
-    def test_dashboard_reaction_filters(self):
+    @patch("cloud_store.CloudStore.load_workspace", return_value=None)
+    def test_dashboard_reaction_filters(self, _order):
         self.login()
         for value in ('unknown','hard','unsure','important'):
             with self.subTest(value=value), patch('cloud_store.CloudStore.request') as query:
@@ -24,7 +25,8 @@ class WebTests(unittest.TestCase):
                 self.assertEqual(query.call_args.args[2]['key'],'in.(a)')
         self.assertEqual(self.client.get('/api/dashboard?reaction=invalid').status_code,400)
 
-    def test_important_dashboard(self):
+    @patch("cloud_store.CloudStore.load_workspace", return_value=None)
+    def test_important_dashboard(self, _order):
         self.login()
         rows = [dict(feature='reaction_'+str(i), state='important') for i in range(21)]
         rows.append(dict(feature='reaction_other', state='hard'))
@@ -37,7 +39,8 @@ class WebTests(unittest.TestCase):
             self.assertEqual(query.call_args.args[2]['key'], 'in.(0)')
             self.assertNotIn('feature_1', query.call_args.args[2]['or'])
 
-    def test_dashboard(self):
+    @patch("cloud_store.CloudStore.load_workspace", return_value=None)
+    def test_dashboard(self, _order):
         self.assertEqual(self.client.get('/api/dashboard').status_code,401)
         self.login()
         fn=FEATURES['python']
@@ -197,6 +200,23 @@ class WebTests(unittest.TestCase):
             self.assertEqual(request.call_args.args[2]['inputs->>0'],'eq.a')
             clear.assert_any_call('reaction_'+__import__('learning_store').identity(FEATURES['python'],('a',))[0])
             clear.assert_any_call(FEATURES['python'].__name__)
+
+    def test_dashboard_order_preserves_hidden_cards(self):
+        self.login()
+        rows = [dict(key=k) for k in "abc"]
+        with patch("cloud_store.CloudStore.load_workspace", return_value=None), \
+             patch("cloud_store.CloudStore.request", return_value=rows), \
+             patch("cloud_store.CloudStore.save_workspace") as save:
+            response = self.client.post("/api/dashboard/order", json={"items": ["c", "a"]},
+                                        headers={"X-CSRF-Token": "csrf"})
+            self.assertEqual(response.status_code, 200)
+            save.assert_called_once_with("dashboard_order", "v1", ["c", "b", "a"])
+        with patch("cloud_store.CloudStore.load_workspace", return_value=["c", "b", "a"]), \
+             patch("cloud_store.CloudStore.request", side_effect=[rows, [
+                 dict(key=k, feature=FEATURES["python"].__name__, inputs=[k], answer="설명")
+                 for k in "abc"], []]):
+            cards = self.client.get("/api/dashboard").json["cards"]
+            self.assertEqual([card["key"] for card in cards], ["c", "b", "a"])
 
     def test_dashboard_reaction(self):
         self.login()

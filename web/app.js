@@ -12,9 +12,9 @@ function resizeQuestion(){
 function setQuestion(value){$('question').value=value;resizeQuestion();}
 const names = {python:'파이썬', task:'git,github 작업순서', command:'git 명령어'};
 let resourceView=null,featureLoading=false;
-let historyEditing=false,draggedHistory=null;
+let historyEditing=false;
 const selectedHistory=new Set();
-let historyDragRow=null,historyDropSaved=false;
+
 let current = 'python', csrf = '', workspace = null, examples = {}, history = [], busy = false, generation = 0;
 function notice(message='', error=false){
   $('notice').textContent=message;$('notice').classList.toggle('error',error);
@@ -129,22 +129,8 @@ function renderResources(){
       select.setAttribute('aria-label',input.slice(0,100)+' 선택');
       select.onchange=()=>{select.checked?selectedHistory.add(input):selectedHistory.delete(input);updateHistoryTools();};
       button.onclick=()=>{select.click();};
-      row.draggable=true;
       row.historyInput=input;
-      row.addEventListener('dragstart',event=>{
-        if(busy){event.preventDefault();return;}
-        draggedHistory=input;historyDragRow=row;historyDropSaved=false;
-        event.dataTransfer.setData('text/plain',input);
-        event.dataTransfer.effectAllowed='move';
-        const bounds=row.getBoundingClientRect();
-        event.dataTransfer.setDragImage(row,event.clientX-bounds.left,event.clientY-bounds.top);
-        // 드래그 이미지가 만들어진 다음 프레임에 원래 카드를 빈자리로 표시합니다.
-        requestAnimationFrame(()=>{if(historyDragRow===row)row.classList.add('dragging');});
-      });
-      row.addEventListener('dragend',()=>{
-        draggedHistory=null;historyDragRow=null;row.classList.remove('dragging');
-        if(!historyDropSaved)renderResources();
-      });
+      button.removeAttribute('title');
       row.append(button,select);$('history').append(row);
     }else $('history').append(button);
   }
@@ -168,40 +154,16 @@ function renderResources(){
   $('resource-context').textContent=view==='history'?names[current]+'에서 저장한 질문을 다시 열어 보세요.':names[current]+'의 필수 예시를 골라 바로 질문하세요.';
 
 }
-$('history').addEventListener('dragover',event=>{
-  if(!historyDragRow||busy)return;
-  event.preventDefault();event.dataTransfer.dropEffect='move';
-  const container=$('history');
-  const rows=[...container.querySelectorAll('.history-edit-row')];
-  const pointer=event.clientY-container.getBoundingClientRect().top;
-  const target=rows.find(row=>row!==historyDragRow&&pointer<row.offsetTop+row.offsetHeight/2)||null;
-  if(target===historyDragRow.nextElementSibling||(!target&&historyDragRow===container.lastElementChild))return;
-  const positions=new Map(rows.map(row=>[row,row.getBoundingClientRect().top]));
-  rows.forEach(row=>row.getAnimations().forEach(animation=>animation.cancel()));
-  container.insertBefore(historyDragRow,target);
-  for(const row of rows){
-    if(row===historyDragRow)continue;
-    const distance=positions.get(row)-row.getBoundingClientRect().top;
-    if(Math.abs(distance)>1)row.animate(
-      [{transform:'translateY('+distance+'px)'},{transform:'translateY(0)'}],
-      {duration:260,easing:'cubic-bezier(.22,.8,.24,1)'}
-    );
-  }
-});
-$('history').addEventListener('drop',async event=>{
-  if(!historyDragRow||busy)return;
-  event.preventDefault();
-  const preview=[...$('history').querySelectorAll('.history-edit-row')].map(row=>row.historyInput);
+enableCardDrag($('history'),'.history-edit-row',()=>historyEditing&&!busy,async cards=>{
+  const preview=cards.map(row=>row.historyInput);
   const visible=new Set(preview);
   let index=0;
   const order=history.map(input=>visible.has(input)?preview[index++]:input);
-  historyDropSaved=true;historyDragRow.classList.remove('dragging');
-  historyDragRow=null;draggedHistory=null;
   if(order.some((input,i)=>input!==history[i]))await changeHistory('reorder',order);
 });
 function updateHistoryTools(){
   $('history-edit').setAttribute('aria-pressed',String(historyEditing));
-  $('history-edit').querySelector('span').textContent=historyEditing?'완료':'편집';
+  $('history-edit').setAttribute('aria-label',historyEditing?'편집 완료':'학습 기록 편집');
   $('history-edit').disabled=busy||featureLoading;
   $('history-delete').hidden=!historyEditing;
   $('history-delete').disabled=busy||!selectedHistory.size;
@@ -227,7 +189,7 @@ $('history-edit').onclick=()=>{
 };
 $('history-delete').onclick=async()=>{
   if(busy||!selectedHistory.size)return;
-  if(!confirm('선택한 '+selectedHistory.size+'개의 학습 기록과 저장된 답변을 삭제할까요?'))return;
+  if(!confirm('선택한 '+selectedHistory.size+'개의 학습 기록과 이어진 대화를 함께 삭제할까요?'))return;
   await changeHistory('delete',[...selectedHistory]);
 };
 
@@ -524,6 +486,7 @@ function toggleDashboard(open){
   $('dashboard').hidden=!open;
   $('app').classList.toggle('dashboard-open',open);
   $('dashboard-open').setAttribute('aria-pressed',String(open));
+  if(!open && dashEditing)setDashEdit(false);
   if(open){
     setResources(false);
     loadDashboard(0);
@@ -535,6 +498,104 @@ const reactions = {
   unknown:['😵','모르겠어요'], hard:['😓','어려워요'],
   unsure:['🤔','애매해요'], important:['⭐','중요해요']
 };
+
+let dashEditing=false,dashSaving=false;
+const dashGrid=$('dash-grid');
+function updateDashDelete(){
+  const count=dashGrid.querySelectorAll('.dash-check:checked').length;
+  $('dash-delete').disabled=!count||dashSaving;
+  $('dash-delete').textContent=count?'선택 삭제 ('+count+')':'선택 삭제';
+}
+function setDashEdit(active){
+  dashEditing=active;
+  dashGrid.classList.toggle('editing',active);
+  $('dash-edit').setAttribute('aria-pressed',String(active));
+  $('dash-delete').hidden=!active;
+  for(const tile of dashGrid.querySelectorAll('.dash-tile')){
+    tile.querySelector('.dash-check').checked=false;
+    tile.querySelector('.dash-card').setAttribute('aria-disabled',String(active));
+  }
+  updateDashDelete();
+}
+$('dash-edit').onclick=()=>setDashEdit(!dashEditing);
+$('dash-delete').onclick=async()=>{
+  const selected=[...dashGrid.querySelectorAll('.dash-check:checked')];
+  if(!selected.length||dashSaving||!confirm('선택한 '+selected.length+'개의 학습 기록과 이어진 대화를 함께 삭제할까요?'))return;
+  dashSaving=true;
+  updateDashDelete();
+  try{
+    for(const feature of Object.keys(topics)){
+      const items=selected.map(c=>c.closest('.dash-tile').record).filter(r=>r.feature===feature).map(r=>r.source);
+      if(!items.length)continue;
+      const data=await api('/api/history',{feature,action:'delete',items});
+      if(current===feature){
+        workspace=data.workspace;history=data.history;selectedHistory.clear();render();renderResources();
+      }
+    }
+  }catch(error){alert(error.message);}
+  finally{dashSaving=false;await loadDashboard(dashboardPage);}
+};
+function enableCardDrag(grid,selector,enabled,save){
+  let drag=null;
+  grid.addEventListener('pointerdown',event=>{
+    const tile=event.target.closest(selector);
+    if(drag||!enabled()||!tile||event.button!==0||event.target.closest('input'))return;
+    grid.setPointerCapture(event.pointerId);
+    drag={tile,x:event.clientX,y:event.clientY,pointer:event.pointerId,original:[...grid.children]};
+  });
+  grid.addEventListener('pointermove',event=>{
+    if(!drag||drag.pointer!==event.pointerId)return;
+    const {tile,x,y}=drag;
+    if(!drag.moved&&Math.hypot(event.clientX-x,event.clientY-y)<(event.pointerType==='touch'?16:11))return;
+    drag.moved=true;
+    tile.classList.add('moving');
+    const target=document.elementFromPoint(event.clientX,event.clientY)?.closest(selector);
+    if(!target||tile===target||target.parentElement!==grid)return;
+    // Ignore passing cards and require a deliberate move past the shared edge.
+    if(target.getAnimations().some(a=>a.id==='card-shift'&&a.playState==='running'))return;
+    const bounds=target.getBoundingClientRect();
+    const insetX=Math.min(48,bounds.width*.22),insetY=Math.min(32,bounds.height*.22);
+    if(event.clientX<bounds.left+insetX||event.clientX>bounds.right-insetX||
+       event.clientY<bounds.top+insetY||event.clientY>bounds.bottom-insetY)return;
+    if(drag.lastMove&&Math.hypot(event.clientX-drag.lastMove.x,event.clientY-drag.lastMove.y)<16)return;
+    drag.lastMove={x:event.clientX,y:event.clientY};
+    const cards=[...grid.children];
+    const before=cards.map(c=>c.getBoundingClientRect());
+    cards.forEach(c=>c.getAnimations().filter(a=>a.id==='card-shift').forEach(a=>a.cancel()));
+    grid.insertBefore(tile,cards.indexOf(tile)<cards.indexOf(target)?target.nextSibling:target);
+    cards.forEach((c,i)=>{
+      const rect=c.getBoundingClientRect();
+      const dx=before[i].left-rect.left,dy=before[i].top-rect.top;
+      if(c!==tile&&(dx||dy))c.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{id:'card-shift',duration:250,easing:'cubic-bezier(.22,.8,.24,1)'});
+    });
+  });
+  grid.addEventListener('lostpointercapture',()=>{
+    if(!drag)return;
+    drag.tile.classList.remove('moving');
+    grid.replaceChildren(...drag.original);
+    drag=null;
+  });
+  grid.addEventListener('pointerup',event=>{
+    if(!drag)return;
+    const {tile,moved,original}=drag;
+    drag=null;
+    tile.classList.remove('moving');
+    if(!moved){
+      tile.querySelector('input').click();
+      return;
+    }
+    const cards=[...grid.children];
+    if(cards.every((c,i)=>original[i]===c))return;
+    save(cards);
+  });
+}
+enableCardDrag(dashGrid,'.dash-tile',()=>dashEditing&&!dashSaving,async cards=>{
+  dashSaving=true;
+  updateDashDelete();
+  try{await api('/api/dashboard/order',{items:cards.map(c=>c.record.key)});}
+  catch(error){alert(error.message);await loadDashboard(dashboardPage);}
+  finally{dashSaving=false;updateDashDelete();}
+});
 
 function dashboardCard({source,answer,feature,key,reaction=''}){
   const sections=answer.split(/^###\s+[^\n]+\n/m);
@@ -549,6 +610,7 @@ function dashboardCard({source,answer,feature,key,reaction=''}){
     element('span','dash-summary',summary));
   if(code)card.append(element('code','',code.trim().split('\n').slice(0,2).join('\n')));
   card.onclick=()=>{
+    if(dashEditing)return;
     const body=$('dash-body');
     body.replaceChildren(element('pre','',source));
     markdown(body,answer);
@@ -557,6 +619,12 @@ function dashboardCard({source,answer,feature,key,reaction=''}){
   };
   const tile=element('div','dash-tile');
   tile.append(card);
+  tile.record={key,source,feature};
+  const check=element('input','dash-check');
+  check.type='checkbox';
+  check.setAttribute('aria-label',title+' 삭제 선택');
+  check.onchange=updateDashDelete;
+  tile.append(check);
   attachReaction(tile,card,key,reaction,title,false);
   return tile;
 }
@@ -651,12 +719,13 @@ async function loadDashboard(page){
   try{
     const data=await api('/api/dashboard?feature='+topic+'&page='+page+(reactionFilter.value?'&reaction='+reactionFilter.value:''));
     if(id!==dashboardRequest)return;
-    if(reactionFilter.value && page>0 && !data.cards.length)return loadDashboard(page-1);
+    if(page>0 && !data.cards.length)return loadDashboard(page-1);
     dashboardPage=page;
     $('dash-prev').disabled=page===0;
     $('dash-next').disabled=!data.more;
     if(data.cards.length)grid.replaceChildren(...data.cards.map(dashboardCard));
     else status.textContent=reactionFilter.value?'이 이모지로 표시한 기록이 없어요.':'아직 저장된 학습 기록이 없어요.';
+    setDashEdit(dashEditing);
   }catch(error){
     if(id!==dashboardRequest)return;
     status.textContent='학습 기록을 불러오지 못했어요. ';
