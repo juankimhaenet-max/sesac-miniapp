@@ -117,7 +117,7 @@ nav,aside{
   border-color:#ffffff75;border-top-color:#ffffffc7;
 }
 .answer-card,.assistant-message{background:#303030f5;border-color:#ffffff2b;border-top-color:#ffffff4a;color:#e8e8e8}
-.user-message{background:#393939d1;border-color:#ffffff30;color:#f1f1f1}
+.user-message{background:linear-gradient(135deg,#34425aeb,#242d3eed);border-color:#8b9fbe59;border-top-color:#c1cee273;color:#f3f5fa;box-shadow:inset 0 1px 0 #ffffff0a,0 5px 20px #00000020}
 .resource-button{background:#ffffff0e;border-color:#ffffff26;color:#dedede}.resource-button:hover{background:#ffffff1a;border-color:#ffffff45;color:#fafafa}
 @media(max-width:700px){.resources-open aside{background:radial-gradient(ellipse at 0 0,#ffffff10,transparent 65%),#2a2a2aeb}}
 @supports not (backdrop-filter:blur(22px)){nav,aside,.resources-open aside{background:#292929}#composer{background:#383838}#composer:focus-within{background:#404040}}
@@ -294,88 +294,26 @@ nav #expand-nav:hover{background:#ffffff08;color:#f0f0f0}
 .inline-splash img{display:block;width:min(340px,90%);height:auto;min-height:0;max-height:calc(100% - 38px);object-fit:contain;flex:0 1 auto;mix-blend-mode:lighten}
 .inline-splash p{flex-shrink:0;margin:8px 0 0;font-size:11px;line-height:1.8;color:#9e9e9e;text-align:center}
 @media(max-width:700px){.inline-splash{padding:0 4px 8px}.inline-splash img{width:min(280px,100%)}.inline-splash p{font-size:10px}}
-/* 원형 물방울 메뉴: 고정된 심볼 위로 유리 표면만 유동적으로 움직입니다. */
+/* 기호만 남긴 메뉴: 별빛은 기호 주변에서만 퍼지고 클릭을 가리지 않습니다. */
 nav .nav-items button,nav #logout{height:54px;min-height:54px;padding:3px 0;border-radius:0;background:none}
 nav .nav-items button:hover,nav #logout:hover{background:none}
-nav .nav-items .nav-icon,nav #logout .nav-icon{position:relative;isolation:isolate;width:48px;min-width:48px;height:48px;border-radius:50%;overflow:visible}
-nav .nav-items .nav-icon:before,nav #logout .nav-icon:before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:var(--drop-shape,50%);background:radial-gradient(ellipse at 30% 15%,#ffffff1c,transparent 62%),linear-gradient(145deg,#ffffff0a,#ffffff02);border:1px solid #ffffff1c;border-top-color:#ffffff47;border-left-color:#ffffff2e;box-shadow:inset 0 1px 2px #ffffff16,inset 0 -2px 4px #00000024,0 3px 8px #0000001c;transition:transform .55s var(--spring),border-radius .6s var(--spring),border-color .3s,background .3s}
-nav .nav-items .nav-icon:after,nav #logout .nav-icon:after{content:'';position:absolute;inset:4px;z-index:-1;pointer-events:none;border-radius:var(--drop-shape,50%);background:radial-gradient(ellipse at var(--drop-x,27%) var(--drop-y,16%),#ffffff80, #ffffff0c 18%,transparent 44%);opacity:.3;transition:opacity .4s,transform .55s var(--spring)}
-nav .nav-items .nav-icon svg,nav #logout .nav-icon svg{position:relative;z-index:1;transform:none}
-nav .nav-items button:hover .nav-icon:before,nav #logout:hover .nav-icon:before{border-color:#ffffff46;border-top-color:#ffffffa3;border-left-color:#ffffff66;transform:translateY(-1px) scale(1.035);animation:none}
-nav .nav-items button:hover .nav-icon:after,nav #logout:hover .nav-icon:after{opacity:.72;animation:none}
-nav .nav-items button:focus-visible .nav-icon:before,nav #logout:focus-visible .nav-icon:before{border-color:#ffffff80}
-#nav-lens{left:50%;right:auto;width:var(--lens-size,48px);height:var(--lens-size,48px);border-radius:50%;transform:translate(-50%,var(--lens-y,3px));transition:transform .48s var(--spring),left .48s var(--spring),width .3s,height .3s;background:radial-gradient(ellipse at 25% 15%,#ffffff1c,transparent 65%),#26354b70;border-color:#ffffff25;border-top-color:#ffffff59;box-shadow:inset 0 1px 2px #ffffff1c,0 3px 10px #00000024}
+nav .nav-items .nav-icon,nav #logout .nav-icon{position:relative;isolation:isolate;display:grid;place-items:center;width:48px;min-width:48px;height:48px;overflow:visible;border:0;border-radius:0;background:none;box-shadow:none}
+nav .nav-items .nav-icon:before,nav #logout .nav-icon:before,nav .nav-items .nav-icon:after,nav #logout .nav-icon:after{content:none}
+nav .nav-items .nav-icon svg,nav #logout .nav-icon svg{position:relative;z-index:1;transform:none;transition:color .3s,filter .3s;color:#bdbfc7}
+nav .nav-items button.active .nav-icon svg{color:#f0f3ff;filter:drop-shadow(0 0 5px #b7c9ff55)}
+nav .nav-items button:is(:hover,:focus-visible) .nav-icon svg,nav #logout:is(:hover,:focus-visible) .nav-icon svg{color:#fff;filter:drop-shadow(0 0 4px #fff9) drop-shadow(0 0 12px #b7c9ff80)}
+#nav-lens{display:none}
 nav #expand-nav{width:40px;height:40px;border-radius:50%}
-@media(min-width:1181px){.nav-open .nav-items button,.nav-open #logout{justify-content:flex-start;gap:12px;padding:3px 12px}.nav-open #nav-lens{left:36px}}
-@media(max-width:700px){nav .nav-items button,nav #logout{height:46px;min-height:46px}nav .nav-items .nav-icon,nav #logout .nav-icon{width:40px;min-width:40px;height:40px}nav #expand-nav{width:36px;height:36px}#nav-lens{width:var(--lens-size,40px);height:var(--lens-size,40px)}}
-@keyframes drop-drift{0%,100%{border-radius:var(--drop-shape,50%);transform:translateY(-1px) scale(1.035)}35%{border-radius:44% 56% 53% 47% / 54% 43% 57% 46%;transform:translateY(-2px) rotate(-4deg) scale(1.04)}70%{border-radius:55% 45% 46% 54% / 43% 55% 45% 57%;transform:translateY(-1px) rotate(3deg) scale(1.025)}}
-@keyframes drop-reflection{0%,100%{transform:translate(0,0) rotate(0deg)}40%{transform:translate(1px,-1px) rotate(-8deg)}75%{transform:translate(-1px,1px) rotate(6deg)}}
+.nav-galaxy{position:fixed;top:0;left:0;width:192px;height:160px;pointer-events:none;z-index:140;mix-blend-mode:screen;opacity:0;transition:opacity .28s}
+.nav-galaxy.inward{mix-blend-mode:normal}
+nav #logout:is(:hover,:focus-visible) .nav-icon svg{filter:drop-shadow(0 0 3px #ffffff70)}
+.nav-galaxy.lit{opacity:1;transition-duration:.1s}
+@media(min-width:1181px){.nav-open .nav-items button,.nav-open #logout{justify-content:flex-start;gap:12px;padding:3px 12px}}
+@media(max-width:700px){nav .nav-items button,nav #logout{height:46px;min-height:46px}nav .nav-items .nav-icon,nav #logout .nav-icon{width:40px;min-width:40px;height:40px}nav #expand-nav{width:36px;height:36px}}
 
-@media(hover:hover) and (pointer:fine){
-  nav .nav-items button:hover .nav-icon:before,nav #logout:hover .nav-icon:before{animation:drop-drift 2.8s ease-in-out infinite}
-  nav .nav-items button:hover .nav-icon:after,nav #logout:hover .nav-icon:after{animation:drop-reflection 2.8s ease-in-out infinite}
-}
-/* 움직임 줄이기에서는 위치 이동 없이 작은 윤곽·명도 변화만 유지합니다. */
-@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:reduce){
-  nav .nav-items button:hover .nav-icon:before,nav #logout:hover .nav-icon:before{animation:drop-breathe 3s ease-in-out infinite!important;transform:none}
-  nav .nav-items button:hover .nav-icon:after,nav #logout:hover .nav-icon:after{animation:drop-sheen 3s ease-in-out infinite!important;transform:none}
-}
-@keyframes drop-breathe{0%,100%{border-radius:48% 52% 50% 50% / 50% 48% 52% 50%}50%{border-radius:52% 48% 48% 52% / 48% 52% 50% 50%}}
-@keyframes drop-sheen{0%,100%{opacity:.45}50%{opacity:.7}}
 /* 기본 포인터를 유지하면서 끝에만 얕은 백색광을 더합니다. */
 .pointer-glow{position:fixed;top:0;left:0;width:48px;height:48px;margin:-24px 0 0 -24px;z-index:150;pointer-events:none!important;user-select:none;border-radius:50%;background:radial-gradient(circle,#ffffffb3 0,#ffffff73 1px,#ffffff33 5px,#ffffff12 12px,transparent 24px);mix-blend-mode:screen;opacity:0;display:none;transform:translate3d(0,0,0)}
 @media(hover:hover) and (pointer:fine){.pointer-glow{display:block}.pointer-glow.is-visible{opacity:1}}
-/* 맑은 물: 뿌연 도막 대신 투명 중심·굴절된 물결·날카로운 가장자리 반사 */
-nav .nav-items .nav-icon:before,nav #logout .nav-icon:before{
-  background:radial-gradient(ellipse at 32% 18%,#ffffff0c,transparent 42%),radial-gradient(circle at 50% 50%,transparent 56%,#ffffff0b 76%,#ffffff26 92%,#00000030 100%);
-  border-color:#ffffff42;border-top-color:#ffffffaa;border-left-color:#ffffff75;
-  box-shadow:inset 1px 1px 1px #ffffff66,inset -1px -1px 1px #ffffff36,inset 3px 0 5px #00000055,inset -3px -2px 6px #ffffff0c,0 3px 8px #00000040;
-}
-nav .nav-items .nav-icon:after,nav #logout .nav-icon:after{
-  inset:1px;
-  background-image:radial-gradient(ellipse at var(--drop-x,28%) var(--drop-y,15%),#ffffffb3,transparent 28%),url('/static/water-surface.svg');
-  background-size:100% 100%;background-repeat:no-repeat;
-  opacity:.48;
-}
-nav .nav-items button:hover .nav-icon:before,nav #logout:hover .nav-icon:before{border-color:#ffffff88;border-top-color:#ffffffe0;border-left-color:#ffffffb3;box-shadow:inset 1px 1px 1px #ffffff99,inset -1px -1px 1px #ffffff55,inset 3px 0 5px #00000055,inset -3px -2px 6px #ffffff14,0 4px 12px #00000045}
-nav .nav-items button:hover .nav-icon:after,nav #logout:hover .nav-icon:after{opacity:.9}
-#nav-lens{background:radial-gradient(circle,transparent 48%,#ffffff10 82%,#ffffff30 100%),#26354b38;border-color:#ffffff38;border-top-color:#ffffff80;box-shadow:inset 0 1px 1px #ffffff40,0 3px 9px #00000030}
-/* 버튼 틀 없이 공중에 떠 있는 비정형 물방울 */
-nav .nav-items .nav-icon,nav #logout .nav-icon{border-radius:0;background:none;border:0;box-shadow:none}
-nav .nav-items .nav-icon:before,nav #logout .nav-icon:before{
-  inset:-3px;border:0!important;border-radius:0!important;box-shadow:none!important;
-  background:url('/static/water-droplet.svg') center/contain no-repeat;
-  opacity:.68;transform:rotate(var(--water-angle,-12deg)) scale(var(--water-scale-x,1),var(--water-scale-y,1));
-  transition:opacity .45s,transform .7s var(--spring);
-}
-nav .nav-items .nav-icon:after,nav #logout .nav-icon:after{
-  inset:-3px;border:0;border-radius:0!important;box-shadow:none;
-  background:radial-gradient(ellipse at var(--drop-x,28%) var(--drop-y,16%),#ffffffa6,transparent 38%);
-  -webkit-mask:url('/static/water-droplet.svg') center/contain no-repeat;
-  mask:url('/static/water-droplet.svg') center/contain no-repeat;
-  opacity:.22;transform:rotate(var(--water-angle,-12deg)) scale(var(--water-scale-x,1),var(--water-scale-y,1));
-}
-nav [data-feature=python] .nav-icon{--water-angle:-12deg;--water-scale-x:1.02;--water-scale-y:.98}
-nav [data-feature=task] .nav-icon{--water-angle:22deg;--water-scale-x:.97;--water-scale-y:1.04}
-nav [data-feature=command] .nav-icon{--water-angle:-38deg;--water-scale-x:1.05;--water-scale-y:.98}
-nav #logout .nav-icon{--water-angle:34deg;--water-scale-x:.96;--water-scale-y:1.02}
-nav .nav-items button.active .nav-icon:before{opacity:.96}
-nav .nav-items button.active .nav-icon svg{color:#d6dfeb}
-nav .nav-items button:hover .nav-icon:before,nav #logout:hover .nav-icon:before{border:0;box-shadow:none;opacity:1;transform:rotate(var(--water-angle,-12deg)) scale(var(--water-scale-x,1),var(--water-scale-y,1))}
-nav .nav-items button:hover .nav-icon:after,nav #logout:hover .nav-icon:after{opacity:.55}
-#nav-lens{background:none;border:0;box-shadow:none;opacity:0}
-@media(hover:hover) and (pointer:fine){
-  nav .nav-items button:hover .nav-icon:before,nav #logout:hover .nav-icon:before{animation:water-levitate 3.6s ease-in-out infinite}
-  nav .nav-items button:hover .nav-icon:after,nav #logout:hover .nav-icon:after{animation:water-levitate 3.6s ease-in-out infinite}
-}
-@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:reduce){
-  nav .nav-items button:hover .nav-icon:before,nav #logout:hover .nav-icon:before{animation:water-light 3s ease-in-out infinite!important;transform:rotate(var(--water-angle,-12deg)) scale(var(--water-scale-x,1),var(--water-scale-y,1))}
-  nav .nav-items button:hover .nav-icon:after,nav #logout:hover .nav-icon:after{animation:none!important;transform:rotate(var(--water-angle,-12deg)) scale(var(--water-scale-x,1),var(--water-scale-y,1))}
-}
-@keyframes water-levitate{0%,100%{transform:translate(0,0) rotate(var(--water-angle,-12deg)) scale(var(--water-scale-x,1),var(--water-scale-y,1))}35%{transform:translate(-.7px,-1.5px) rotate(calc(var(--water-angle,-12deg) + 5deg)) scale(calc(var(--water-scale-x,1) * 1.04),calc(var(--water-scale-y,1) * .97))}70%{transform:translate(.8px,-.5px) rotate(calc(var(--water-angle,-12deg) - 4deg)) scale(calc(var(--water-scale-x,1) * .98),calc(var(--water-scale-y,1) * 1.035))}}
-@keyframes water-light{0%,100%{opacity:.74}50%{opacity:1}}
-@media(max-width:700px){nav .nav-items .nav-icon:before,nav #logout .nav-icon:before,nav .nav-items .nav-icon:after,nav #logout .nav-icon:after{inset:-2px}}
-
 /* Compact account actions stay above the workspace without changing its layout. */
 .account-dialog{box-sizing:border-box;width:min(390px,calc(100vw - 32px));max-height:calc(100dvh - 40px);margin:auto;padding:26px;border:1px solid #ffffff26;border-radius:24px;background:linear-gradient(145deg,#303033ee,#151517f5);color:#f5f5f5;box-shadow:0 24px 90px #0009;backdrop-filter:blur(28px);overflow:auto}
 .account-dialog::backdrop{background:#0007;backdrop-filter:blur(5px)}

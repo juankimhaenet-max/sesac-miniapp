@@ -240,23 +240,109 @@ for(const surface of glassSurfaces){
   glassMotion.addEventListener('change',reset);
 }
 
-// 무중력 물방울: 문양은 고정하고 표면의 빛과 윤곽만 포인터에 반응합니다.
-const dropletPointer=matchMedia('(hover:hover) and (pointer:fine)');
+// 사이드바 경계 바깥까지 별빛이 번지도록 작은 캔버스를 화면 위에 둡니다.
 for(const button of document.querySelectorAll('#navigation .nav-items button,#logout')){
-  const icon=button.querySelector('.nav-icon');let frame=0,point=[.5,.5];
-  button.addEventListener('pointermove',event=>{
-    if(!dropletPointer.matches)return;
-    const rect=icon.getBoundingClientRect();
-    point=[Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))];
-    if(!frame)frame=requestAnimationFrame(()=>{
-      const [x,y]=point,dx=(x-.5)*10,dy=(y-.5)*10;
-      icon.style.setProperty('--drop-x',(x*100).toFixed(1)+'%');icon.style.setProperty('--drop-y',(y*100).toFixed(1)+'%');
-      icon.style.setProperty('--drop-shape',`${50+dy}% ${50-dx}% ${50-dy}% ${50+dx}% / ${50-dx}% ${50+dy}% ${50+dx}% ${50-dy}%`);
-      frame=0;
+  const icon=button.querySelector('.nav-icon');
+  const sky=document.createElement('canvas');
+  const inward=button.id==='logout';
+  sky.className=inward?'nav-galaxy inward':'nav-galaxy';
+  sky.setAttribute('aria-hidden','true');
+  sky.width=384;sky.height=320;
+  const ctx=sky.getContext('2d');
+  if(!ctx)continue;
+  ctx.setTransform(2,0,0,2,156,160);
+  ctx.globalCompositeOperation=inward?'source-over':'lighter';
+  const dust=Array.from({length:144},(_,i)=>({
+    angle:i*2.39996, delay:i<48?i*.006-.20:.12+(i-48)*.014,
+    duration:1.65+Math.random()*.85, reach:50+Math.random()*24,
+    size:i%9===0?1.4:.55+Math.random()*.44
+  }));
+  const halo=ctx.createRadialGradient(0,0,0,0,0,1);
+  if(inward){
+    halo.addColorStop(0,'#ffffff');
+    halo.addColorStop(.28,'#dce4f4a0');
+    halo.addColorStop(1,'#acbddb00');
+  }else{
+    halo.addColorStop(0,'#ddebff');
+    halo.addColorStop(.24,'#729cff80');
+    halo.addColorStop(1,'#5262ca00');
+  }
+  function glow(x,y,w,h,alpha){
+    ctx.save();ctx.translate(x,y);ctx.scale(w,h);ctx.globalAlpha=alpha;
+    ctx.fillStyle=halo;ctx.fillRect(-1,-1,2,2);ctx.restore();
+  }
+  function drawInflow(t,iconRect){
+    const bounds=$('navigation').getBoundingClientRect();
+    const centerX=iconRect.left+iconRect.width/2;
+    const centerY=iconRect.top+iconRect.height/2;
+    const edge=Math.min(centerX-bounds.left,bounds.right-centerX,bounds.bottom-centerY);
+    const radius=Math.max(0,Math.min(28,edge-8));
+    if(!radius)return;
+    // 로그아웃에서는 별이 바깥에서 시작해 중심에 가까워질수록 작아집니다.
+    dust.forEach(({angle,delay,duration,reach,size},index)=>{
+      if(index%3!==0)return;
+      const cycle=(t+2-delay)/duration;
+      const p=1-(cycle%1);
+      const distance=radius*(reach/74)*p*(1.45-.45*p);
+      const x=Math.cos(angle)*distance;
+      const y=Math.sin(angle)*distance;
+      const light=Math.min(1,distance/10)*(1-p**3);
+      if(size>1){
+        glow(x,y,7,7,light*.75);
+        glow(x,y,4,.75,light);
+        glow(x,y,.75,4,light);
+      }else{
+        glow(x,y,3,3,light*.55);
+      }
+      ctx.globalAlpha=light;
+      ctx.fillStyle='#020204';
+      ctx.beginPath();
+      ctx.arc(x,y,size,0,Math.PI*2);
+      ctx.fill();
     });
-  });
-  const reset=()=>{cancelAnimationFrame(frame);frame=0;for(const property of ['--drop-x','--drop-y','--drop-shape'])icon.style.removeProperty(property);};
-  button.addEventListener('pointerleave',reset);dropletPointer.addEventListener('change',reset);
+  }
+  let frame,start,fade,hover=false;
+  function draw(now){
+    const t=(now-start)/1000;
+    const r=icon.getBoundingClientRect();
+    sky.style.transform='translate3d('+(r.left+r.width/2-78)+'px,'+(r.top+r.height/2-80)+'px,0)';
+    ctx.clearRect(-78,-80,192,160);
+    ctx.save();
+    if(inward)drawInflow(t,r);
+    else drawOutflow(t);
+    ctx.restore();
+    frame=requestAnimationFrame(draw);
+  }
+  function drawOutflow(t){
+    glow(0,0,24,24,.18+.12*Math.exp(-3*t));
+    dust.forEach(({angle,delay,duration,reach,size})=>{
+      if(t<delay)return;
+      const p=((t-delay)/duration)%1;
+      // 기호 중심에서 출발해 바깥으로 갈수록 느려지고 희미해집니다.
+      const distance=reach*p*(1.45-.45*p);
+      const x=Math.cos(angle)*distance,y=Math.sin(angle)*distance;
+      const light=Math.min(1,distance/7)*(1-p**3);
+      if(size>1){
+        glow(x,y,7,7,light*.8);
+        glow(x,y,4,.75,light);glow(x,y,.75,4,light);
+      }
+      ctx.globalAlpha=light;ctx.fillStyle='#edf4ff';
+      ctx.beginPath();ctx.arc(x,y,size,0,Math.PI*2);ctx.fill();
+    });
+  }
+  function update(){
+    clearTimeout(fade);cancelAnimationFrame(frame);
+    if(hover||button.matches(':focus-visible')){
+      document.body.append(sky);start=performance.now();draw(start);
+      sky.classList.add('lit');
+    }else{
+      sky.classList.remove('lit');fade=setTimeout(()=>sky.remove(),300);
+    }
+  }
+  button.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch'){hover=true;update();}});
+  button.addEventListener('pointerleave',()=>{hover=false;update();});
+  button.addEventListener('focus',update);
+  button.addEventListener('blur',update);
 }
 
 // 포인터 끝의 빛: 위치만 동기화하며 클릭·선택·기본 커서에는 개입하지 않습니다.
