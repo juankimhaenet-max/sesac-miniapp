@@ -293,3 +293,7 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 새 물방울 재질 원본은 내장 imagegen으로 생성했습니다. 생성 프롬프트: 검정 배경 위 무중력 상태의 비정형 맑은 물방울, 투명한 내부와 두 개의 좁은 백색 반사광, 구형·기포·버튼·두꺼운 림·불투명 회색 면·금속광·장식·문구 제외. 앱용 재질은 web/water-droplet.svg에 보관하며 검은 배경은 SVG 알파 합성으로 투명하게 처리했습니다.
 
 | 2026-12-14 | 지금까지 수정한 내용을 비밀 파일 제외 후 main에 한글 메시지로 커밋·푸시 | README.md 및 대기 화면·물방울·포인터·배포 관련 파일 | 답변 영역의 1초 고양이 대기 화면, 비정형 물방울 아이콘과 밝은 포인터 빛 변경을 취합; .env·API 키·로컬 시안 제외 |
+
+| 2026-12-14 | 로그아웃 전에 계정 전환·로그아웃을 선택하는 작은 팝업 추가 | web_server.py, web/index.html, web/app.js, web/app.css, web/oauth-complete.html, web/oauth-complete.js, deployment/prepare.py, test_web.py | 현재 화면을 유지한 Google 계정 선택 창과 취소·실패 시 기존 계정 유지, 성공 시 계정별 기록 새로 불러오기 적용 |
+
+| 2026-12-14 | 사용자 검증을 마친 계정 전환 기능을 main에 커밋·푸시 | 계정 팝업·OAuth·배포·테스트 관련 파일 및 README.md | 비밀 파일을 제외하고 계정 전환과 로그아웃 선택 팝업 변경을 반영 |

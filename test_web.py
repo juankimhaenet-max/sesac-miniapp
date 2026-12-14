@@ -24,7 +24,47 @@ class WebTests(unittest.TestCase):
     def test_invalid_callback(self):
         self.login()
         self.assertEqual(self.client.get('/oauth2callback?code=invalid').status_code,302)
-        self.assertFalse(self.client.get('/api/session').json['authenticated'])
+        self.assertTrue(self.client.get('/api/session').json['authenticated'])
+    def start_switch(self):
+        from flask import redirect
+        google=self.app.extensions['learning_oauth'].google
+        with patch.object(google,'authorize_redirect',return_value=redirect('https://accounts.google.com/example')) as authorize:
+            response=self.client.post('/auth/switch',json={},headers={'X-CSRF-Token':'csrf'})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(authorize.call_args.kwargs['prompt'],'select_account')
+        with self.client.session_transaction() as s:
+            self.assertEqual(s['owner'],'alice')
+            self.assertEqual(s['switch_state'],authorize.call_args.kwargs['state'])
+            return s['switch_state']
+    def test_switch_requires_login_and_csrf(self):
+        self.assertEqual(self.client.post('/auth/switch').status_code,401)
+        self.login()
+        self.assertEqual(self.client.post('/auth/switch').status_code,403)
+    def test_switch_success(self):
+        self.login();state=self.start_switch()
+        with patch.object(self.app.extensions['learning_oauth'].google,'authorize_access_token',return_value={'userinfo':{'iss':'https://accounts.google.com','sub':'bob'}}):
+            response=self.client.get('/oauth2callback',query_string={'code':'valid','state':state})
+        self.assertIn(b'data-status="success"',response.data)
+        self.assertIn(b'/static/oauth-complete.js',response.data)
+        self.assertIn(b'data-origin="http://localhost:8502"',response.data)
+        self.assertEqual(response.headers['Cache-Control'],'no-store')
+        with self.client.session_transaction() as s:
+            self.assertEqual(s['owner'],owner_id({'iss':'accounts.google.com','sub':'bob'}))
+            self.assertNotEqual(s['csrf'],'csrf')
+            self.assertNotIn('switch_state',s)
+    def test_switch_failure_preserves_account(self):
+        self.login();state=self.start_switch()
+        with patch.object(self.app.extensions['learning_oauth'].google,'authorize_access_token',side_effect=ValueError('cancelled')):
+            response=self.client.get('/oauth2callback',query_string={'error':'access_denied','state':state})
+        self.assertIn(b'data-status="cancelled"',response.data)
+        with self.client.session_transaction() as s:
+            self.assertEqual(s['owner'],'alice');self.assertEqual(s['csrf'],'csrf')
+            self.assertNotIn('switch_state',s)
+    def test_switch_invalid_state_cannot_change_account(self):
+        self.login();self.start_switch()
+        # Exercise Authlib state validation with no mocked token exchange.
+        self.client.get('/oauth2callback?code=invalid&state=unknown')
+        with self.client.session_transaction() as s:self.assertEqual(s['owner'],'alice')
     def test_verified_callback(self):
         with patch.object(self.app.extensions['learning_oauth'].google,'authorize_access_token',return_value={'userinfo':{'iss':'https://accounts.google.com','sub':'123'}}):
             self.client.get('/oauth2callback')

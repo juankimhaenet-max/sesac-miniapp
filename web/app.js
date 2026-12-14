@@ -182,7 +182,43 @@ if('ResizeObserver' in window){
 $('composer').onsubmit=event=>{event.preventDefault();ask(current==='python'&&$('mode').value==='follow');};
 $('question').onkeydown=event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();$('composer').requestSubmit();}};
 $('paste').onclick=async()=>{try{const text=await navigator.clipboard.readText();if(!text.trim()){notice('클립보드가 비어 있어요. 코드를 복사해 주세요.',true);return;}if(text.length>12000){notice('붙여넣을 내용은 12,000자 이내로 줄여 주세요.',true);return;}setQuestion(text);await ask(false);}catch{notice('클립보드 권한을 확인하거나 입력창에 직접 붙여넣어 주세요.',true);$('question').focus();}};
-$('logout').onclick=async()=>{if(busy)return;try{await api('/auth/logout',{});workspace=null;history=[];examples={};$('conversation').replaceChildren();$('history').replaceChildren();setQuestion('');location.assign('/');}catch(error){notice(error.message,true);}};
+const accountDialog=$('account-dialog');
+let accountPopup=null,accountPoll=null,accountPending=false;
+function finishAccountPopup(message=''){
+  clearInterval(accountPoll);accountPoll=null;accountPopup=null;accountPending=false;
+  $('account-switch').disabled=false;$('confirm-logout').disabled=false;
+  $('account-status').textContent=message;
+}
+$('logout').onclick=()=>{if(busy)return;$('account-status').textContent='';accountDialog.showModal();};
+$('account-cancel').onclick=()=>accountDialog.close();
+accountDialog.addEventListener('click',event=>{if(event.target===accountDialog){const r=accountDialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)accountDialog.close();}});
+$('account-switch').onclick=async()=>{
+  if(accountPending)return;
+  // Open during the click so browser popup blocking does not interrupt OAuth.
+  accountPopup=window.open('about:blank','instep-account-switch','popup,width=500,height=680');
+  if(!accountPopup){$('account-status').textContent='팝업을 허용한 뒤 다시 눌러 주세요.';return;}
+  accountPending=true;$('account-switch').disabled=true;$('confirm-logout').disabled=true;
+  $('account-status').textContent='Google 창에서 계정을 선택해 주세요. 현재 화면은 그대로 유지돼요.';
+  try{
+    const result=await api('/auth/switch',{});
+    accountPopup.location.replace(result.url);
+    accountPoll=setInterval(()=>{if(accountPopup&&accountPopup.closed)finishAccountPopup('전환 창이 닫혔어요. 현재 계정은 유지됩니다.');},750);
+  }catch(error){if(accountPopup)accountPopup.close();finishAccountPopup(error.message);}
+};
+window.addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==accountPopup||!accountPending||event.data?.type!=='instep-account-switch')return;
+  if(event.data.status==='success'){
+    finishAccountPopup();++generation;workspace=null;history=[];examples={};
+    $('conversation').replaceChildren();$('history').replaceChildren();setQuestion('');
+    $('app').hidden=true;location.reload();
+  }else if(event.data.status==='cancelled')finishAccountPopup('계정 전환을 취소했거나 로그인하지 못했어요. 현재 계정은 유지됩니다.');
+});
+$('confirm-logout').onclick=async()=>{
+  if(busy||accountPending)return;
+  $('confirm-logout').disabled=true;
+  try{await api('/auth/logout',{});workspace=null;history=[];examples={};$('conversation').replaceChildren();$('history').replaceChildren();setQuestion('');location.assign('/');}
+  catch(error){$('account-status').textContent=error.message;$('confirm-logout').disabled=false;}
+};
 (async()=>{try{const data=await api('/api/session');csrf=data.csrf;if(!data.authenticated){showLogin(data.configured);if(new URLSearchParams(location.search).has('login'))$('login-status').textContent='로그인을 마치지 못했어요. Google로 로그인을 다시 눌러 주세요.';return;}$('login').hidden=true;$('app').hidden=false;await selectFeature('python');}catch{$('login').hidden=false;$('login-status').textContent='서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.';}})();
 
 // 유리 표면의 반사광만 포인터를 따라 움직입니다. 텍스트·레이아웃은 움직이지 않습니다.

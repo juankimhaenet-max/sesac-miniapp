@@ -375,3 +375,14 @@ nav .nav-items button:hover .nav-icon:after,nav #logout:hover .nav-icon:after{op
 @keyframes water-levitate{0%,100%{transform:translate(0,0) rotate(var(--water-angle,-12deg)) scale(var(--water-scale-x,1),var(--water-scale-y,1))}35%{transform:translate(-.7px,-1.5px) rotate(calc(var(--water-angle,-12deg) + 5deg)) scale(calc(var(--water-scale-x,1) * 1.04),calc(var(--water-scale-y,1) * .97))}70%{transform:translate(.8px,-.5px) rotate(calc(var(--water-angle,-12deg) - 4deg)) scale(calc(var(--water-scale-x,1) * .98),calc(var(--water-scale-y,1) * 1.035))}}
 @keyframes water-light{0%,100%{opacity:.74}50%{opacity:1}}
 @media(max-width:700px){nav .nav-items .nav-icon:before,nav #logout .nav-icon:before,nav .nav-items .nav-icon:after,nav #logout .nav-icon:after{inset:-2px}}
+
+/* Compact account actions stay above the workspace without changing its layout. */
+.account-dialog{box-sizing:border-box;width:min(390px,calc(100vw - 32px));max-height:calc(100dvh - 40px);margin:auto;padding:26px;border:1px solid #ffffff26;border-radius:24px;background:linear-gradient(145deg,#303033ee,#151517f5);color:#f5f5f5;box-shadow:0 24px 90px #0009;backdrop-filter:blur(28px);overflow:auto}
+.account-dialog::backdrop{background:#0007;backdrop-filter:blur(5px)}
+.account-heading .account-eyebrow{font-size:10px;letter-spacing:.18em;color:#aaa}
+.account-heading h2{margin:10px 0;font-size:23px}.account-heading p{font-size:13px;line-height:1.7;color:#bdbdc3;margin:0 0 20px;word-break:keep-all}
+.account-actions{display:grid;gap:10px}.account-actions button{padding:15px 16px;text-align:left;border:1px solid #ffffff1c;border-radius:14px;background:linear-gradient(135deg,#ffffff10,#ffffff04);color:inherit;cursor:pointer}
+.account-actions button:hover{background:#ffffff16;border-color:#ffffff40}.account-actions strong{display:flex;justify-content:space-between;font-size:14px}.account-actions button>span{display:block;margin-top:6px;color:#b5b5be;font-size:12px}
+.account-dialog button:focus-visible{outline:2px solid #dedee8;outline-offset:3px}.account-dialog button:disabled{opacity:.5;cursor:wait}.account-dialog #account-status{font-size:12px;line-height:1.7;color:#ccc;word-break:keep-all;margin:14px 0}.account-dialog #account-status:empty{display:none}
+.account-dialog .account-cancel{width:100%;margin-top:16px;padding:10px;border:0;border-radius:10px;background:transparent;color:#bbb;cursor:pointer}.account-dialog .account-cancel:hover{background:#ffffff08;color:#fff}
+body.oauth-complete{display:grid;place-items:center;min-height:100dvh}.oauth-complete main{padding:32px;max-width:420px}.oauth-complete p{line-height:1.8}.oauth-complete a{color:#ddd}

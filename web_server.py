@@ -7,7 +7,8 @@ from pathlib import Path
 import secrets
 import tomllib
 from authlib.integrations.flask_client import OAuth
-from flask import Flask, jsonify, redirect, request, send_from_directory, session
+from flask import Flask, jsonify, redirect, request, send_from_directory, session, render_template_string
+from urllib.parse import urlsplit
 from cloud_store import CloudStore, CloudStoreError
 import learning_store as store
 from web_features import EXAMPLES, FEATURES
@@ -99,16 +100,41 @@ def create_app(config=None):
         session.clear()
         return oauth.google.authorize_redirect(app.config["APP_URL"].rstrip("/") + "/oauth2callback")
 
+    @app.post("/auth/switch")
+    @protected
+    def switch_account():
+        state = secrets.token_urlsafe(32)
+        response = oauth.google.authorize_redirect(
+            app.config["APP_URL"].rstrip("/") + "/oauth2callback",
+            state=state, prompt="select_account")
+        session["switch_state"] = state
+        return jsonify(url=response.headers["Location"])
+
+    def switch_result(status):
+        origin = urlsplit(app.config["APP_URL"])
+        return render_template_string(
+            (ROOT / "web/oauth-complete.html").read_text(encoding="utf-8"),
+            origin=f"{origin.scheme}://{origin.netloc}", status=status)
+
     @app.get("/oauth2callback")
     def callback():
+        switching = bool(session.get("switch_state") and hmac.compare_digest(
+            request.args.get("state", ""), session["switch_state"]))
+        if switching:
+            session.pop("switch_state", None)
         try:
             token = oauth.google.authorize_access_token()
             owner = owner_id(token["userinfo"])
         except Exception:
-            session.clear()
+            if switching:
+                return switch_result("cancelled")
+            if not session.get("owner"):
+                session.clear()
             return redirect("/?login=failed")
         session.clear()
         session.update(owner=owner, csrf=secrets.token_urlsafe(32))
+        if switching:
+            return switch_result("success")
         return redirect("/")
 
     @app.post("/auth/logout")
