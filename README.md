@@ -193,3 +193,29 @@ Codex 가 파일을 바꿀 때마다 아래 표에 한 줄씩 더합니다(AGENT
 | 2026-12-10 | 컴팩트 질문바와 접을 수 있는 우측 패널 적용 | app.py, python_helper.py, study_layout.py, assets/desk.css, test_learning_store.py, README.md | 질문 모드·붙여넣고 바로질문·전송을 질문바 안으로 정리하고 우측 패널은 기본 접힘·펼침 폭 420px로 변경; 사용자 요청으로 테스트·브라우저 검증 생략 |
 
 | 2026-12-14 | README에 STEP 2 기법 적용을 정리하고 main에 커밋·푸시 | README.md | ChatUpstage 호출 경로와 프롬프트·컨텍스트 엔지니어링의 적용 위치, 구현 내용, 달라진 점 및 사용 예를 추가 |
+
+## HTML 웹 앱 · Vercel
+
+기존 Streamlit 앱은 그대로 사용할 수 있습니다. 새 웹 화면은 HTML·CSS·JavaScript이며, 같은 Python 학습 함수와 `solar.chat()` → LangChain `ChatUpstage`를 사용합니다.
+
+- 로컬 실행: `uv run python main.py` → http://localhost:8502
+- 로그인: Authlib가 Google OIDC 토큰·state·nonce를 검증하고 HttpOnly 세션을 발급합니다. Google OAuth는 기존 Testing 상태입니다.
+- 기록: 기존 Google 고유 ID 해시와 함수 캐시 서명을 유지해 같은 Supabase 계정 기록을 이어서 사용합니다. 클라우드 오류 시 공용 로컬 DB로 전환하지 않습니다.
+- 화면: `web/index.html`, `web/app.css`, `web/app.js`. 기본 접힘 메뉴, 우측 예시·학습 기록, 컴팩트 질문창과 클립보드 질문, 파이썬 후속 대화, Markdown 저장을 제공합니다.
+- 서버: `web_server.py:create_app()`이 로그인·질문·기록 API를 처리합니다. `web_features.py`는 고정된 원본 파일에서 학습 함수와 설정만 가져와 Streamlit 화면 실행 없이 재사용합니다. 사용자 코드는 실행하지 않습니다.
+- 서버 환경 변수: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `UPSTAGE_API_KEY`, `APP_URL`. 실제 값은 Vercel 환경 변수에만 설정합니다. 로컬은 기존 `.streamlit/secrets.toml`과 프로세스 환경 변수를 사용하며 `.env`는 읽지 않습니다.
+- Google 승인 리디렉션 URI에 `APP_URL/oauth2callback`을 등록해야 합니다. 로컬은 `http://localhost:8502/oauth2callback`입니다.
+- 배포 준비: `uv run python deployment/prepare.py`. `.local/vercel-web`에 허용 목록의 소스와 웹 전용 의존성만 복사합니다. 해당 폴더에서 기존 `sesac-miniapp` 프로젝트로 배포합니다. `.env`, Streamlit Secrets, 로컬 DB 및 발표자료는 복사하지 않습니다.
+- 관련 검증: `uv run python -m unittest test_web -q`, `node --check web/app.js`.
+
+| 2026-12-14 | 기존 디자인·기능을 유지한 HTML·CSS·JavaScript 화면과 Vercel 배포 요청 | main.py, web_server.py, web_features.py, web/, deployment/, assets/*.webp, pyproject.toml, uv.lock, test_web.py, README.md | Flask·Authlib 로그인 및 CSRF 보호 API, 기존 ChatUpstage 함수·계정별 Supabase 기록 재사용, 반응형 다크 화면과 안전한 배포 허용 목록 추가 |
+
+웹 전환 검증(2026-12-14): 관련 자동 테스트 11개 및 JavaScript 구문 검사 통과. Vercel에서 실제 Google 로그인, 기존 enumerate·git add . 기록 복원, 파이썬 후속 질문과 Git 명령·작업순서의 Solar 답변 생성 및 저장을 확인했습니다. 1440×900 화면에서 해설 카드 3개와 질문창이 배치되고 페이지 가로 넘침이 없음을 확인했습니다. 비밀 값은 배포 소스 허용 목록에 포함되지 않으며 Google OAuth Testing 상태는 유지합니다.
+
+## GitHub 자동 배포
+
+Vercel `sesac-miniapp` 프로젝트는 이 저장소의 `main`에 연결합니다. 코드 수정 후 main에 커밋·푸시하면 자동으로 빌드·배포합니다. 배포 주소는 https://sesac-miniapp.vercel.app/ 입니다.
+
+Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화, Framework `Flask`입니다. `deployment/vercel.json`의 빌드 명령이 `prepare.py --git`을 실행해 공통 원본에서 웹 실행 파일과 정적 파일만 복사합니다. 웹 전용 의존성을 사용하므로 Streamlit 패키지를 웹 서버에 포함하지 않습니다. 자동 배포 시 `.local` 폴더나 수동 배포 결과를 커밋할 필요가 없습니다. API 키·Google 로그인·Supabase 비밀 값은 기존 Vercel Production 환경 변수를 사용합니다.
+
+| 2026-12-14 | main에 커밋·푸시하면 Vercel에 자동 배포되도록 연결 | deployment/prepare.py, deployment/main.py, deployment/vercel.json, README.md 및 이전 웹 전환 파일 | 기존 프로젝트의 GitHub 연결과 main 자동 배포를 구성하고 웹 전용 빌드를 추가 |

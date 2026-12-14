@@ -1,0 +1,27 @@
+"""비밀 파일을 제외한 명시적 허용 목록으로 Vercel 배포 소스를 준비합니다."""
+from pathlib import Path
+import shutil
+ROOT=Path(__file__).resolve().parent.parent
+TARGET=ROOT/'.local/vercel-web'
+FILES=['main.py','web_server.py','web_features.py','solar.py','cloud_store.py','learning_store.py',
+       'app.py','python_helper.py','learning_examples.py','web/index.html','web/app.css','web/app.js',
+       'assets/login-cat-stairs.webp','assets/learning-symbol.webp']
+def prepare(target=None):
+    global TARGET
+    TARGET = Path(target) if target else TARGET
+    TARGET.mkdir(parents=True,exist_ok=True)
+    for name in FILES:
+        output=TARGET/name
+        output.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(ROOT/name,output)
+    if (ROOT/'deployment/pyproject.toml').resolve() != (TARGET/'pyproject.toml').resolve():
+        shutil.copyfile(ROOT/'deployment/pyproject.toml',TARGET/'pyproject.toml')
+    # Vercel은 public 파일을 CDN으로 제공합니다.
+    for source,target in [('web/app.css','public/static/app.css'),('web/app.js','public/static/app.js'),
+                          ('assets/login-cat-stairs.webp','public/assets/login-cat-stairs.webp'),
+                          ('assets/learning-symbol.webp','public/assets/learning-symbol.webp')]:
+        dest=TARGET/target;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(ROOT/source,dest)
+    return TARGET
+if __name__=='__main__':
+    import sys
+    print(prepare(Path(__file__).parent if '--git' in sys.argv else None))

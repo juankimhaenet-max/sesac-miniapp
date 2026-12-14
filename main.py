@@ -1,6 +1,5 @@
-from pathlib import Path
-
-import streamlit as st
-
-# Vercel의 Python ASGI 진입점입니다. 기존 Streamlit 화면은 그대로 실행합니다.
-app = st.App(Path(__file__).with_name("app.py"))
+"""Vercel Flask 진입점. 기존 Streamlit 앱은 app.py로 실행합니다."""
+from web_server import create_app
+app = create_app()
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=8502)
