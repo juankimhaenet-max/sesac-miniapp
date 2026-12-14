@@ -234,6 +234,12 @@ def create_app(config=None):
     def with_reaction(fn, workspace):
         if not workspace:
             return workspace
+        if fn.__name__ == "explain_python" and workspace.get("history"):
+            from web_features import python
+            adapt_python_heading = python["adapt_python_heading"]
+            workspace = {**workspace, "history": [dict(message) for message in workspace["history"]]}
+            workspace["history"][0]["content"] = adapt_python_heading(
+                workspace["source"], workspace["history"][0]["content"])
         key = store.identity(fn, (workspace["source"],))[0]
         reaction = store.storage.get().load_workspace("reaction_" + key, "v1")
         return {**workspace, "key": key, "reaction": reaction or ""}

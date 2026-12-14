@@ -30,9 +30,18 @@ class PythonHelperTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    def test_topic_heading_and_code_heading(self):
+        for source, heading in [
+            ("문자열 인덱싱과 슬라이싱", "어떤 주제인가요?"),
+            ("input", "어떤 주제인가요?"),
+            ('print("hello")', "어떤 코드인가요?"),
+        ]:
+            with self.subTest(source=source), patch("python_helper.chat", return_value=response(ANSWER)):
+                self.assertTrue(explain_python(source).startswith("### " + heading))
+
     def test_first_explanation_uses_langchain_gateway_and_parameters(self):
         with patch("python_helper.chat", return_value=response(ANSWER)) as chat:
-            self.assertEqual(explain_python(" enumerate "), ANSWER)
+            self.assertEqual(explain_python(" enumerate "), ANSWER.replace("어떤 코드인가요?", "어떤 주제인가요?"))
             messages = chat.call_args.args[0]
             self.assertEqual(messages[1], {"role": "user", "content": "enumerate"})
             self.assertEqual(chat.call_args.kwargs["model"], "solar-mini-4")

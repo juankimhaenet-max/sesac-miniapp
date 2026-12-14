@@ -89,7 +89,7 @@ function render(){
   $('mode').hidden=current!=='python';$('mode').querySelector('[value=follow]').disabled=!workspace;
   $('mode').value=workspace&&current==='python'?'follow':'new';
 }
-function resourceButton(label,input){const button=element('button','resource-button',label);button.title=input;button.onclick=()=>{if(busy)return;setQuestion(input);ask(false);if(innerWidth<=1180)setResources(false);};return button;}
+function resourceButton(label,input){const button=element('button','resource-button',label);button.title=input;button.onclick=()=>{if(busy)return;setQuestion(input);setResources(false);ask(false);};return button;}
 function renderResources(){
   const filter=$('filter').value.toLowerCase();$('examples').replaceChildren();$('history').replaceChildren();
   for(const [category,items] of Object.entries(examples)){
