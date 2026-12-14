@@ -4,7 +4,7 @@ import shutil
 ROOT=Path(__file__).resolve().parent.parent
 TARGET=ROOT/'.local/vercel-web'
 FILES=['main.py','web_server.py','web_features.py','solar.py','cloud_store.py','learning_store.py',
-       'app.py','python_helper.py','learning_examples.py','web/index.html','web/app.css','web/app.js','web/splash.js',
+       'app.py','python_helper.py','learning_examples.py','web/index.html','web/app.css','web/app.js','web/splash.js','web/water-surface.svg','web/water-droplet.svg',
        'assets/login-cat-stairs.webp','assets/learning-symbol.webp','assets/instep-splash.gif','assets/instep-symbol.svg']
 def prepare(target=None):
     global TARGET
@@ -17,7 +17,7 @@ def prepare(target=None):
     if (ROOT/'deployment/pyproject.toml').resolve() != (TARGET/'pyproject.toml').resolve():
         shutil.copyfile(ROOT/'deployment/pyproject.toml',TARGET/'pyproject.toml')
     # Vercel은 public 파일을 CDN으로 제공합니다.
-    for source,target in [('web/app.css','public/static/app.css'),('web/app.js','public/static/app.js'),('web/splash.js','public/static/splash.js'),
+    for source,target in [('web/app.css','public/static/app.css'),('web/app.js','public/static/app.js'),('web/splash.js','public/static/splash.js'),('web/water-surface.svg','public/static/water-surface.svg'),('web/water-droplet.svg','public/static/water-droplet.svg'),
                           ('assets/login-cat-stairs.webp','public/assets/login-cat-stairs.webp'),
                           ('assets/learning-symbol.webp','public/assets/learning-symbol.webp'),
                           ('assets/instep-splash.gif','public/assets/instep-splash.gif'),

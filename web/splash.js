@@ -1,26 +1,10 @@
 'use strict';
-// 기능 이동에만 쓰는 1초 오버레이. 기록 요청·AI 요청의 완료를 기다리지 않습니다.
-(() => {
-  const overlay=document.getElementById('feature-splash');
-  const app=document.getElementById('app');
-  const label=document.getElementById('feature-splash-label');
-  let finishTimer=0,fadeTimer=0,previousFocus=null;
-  function hide(){
-    clearTimeout(finishTimer);clearTimeout(fadeTimer);
-    if(overlay.hidden)return;
-    overlay.hidden=true;overlay.classList.remove('is-leaving');
-    app.inert=false;app.removeAttribute('aria-busy');
-    if(previousFocus?.isConnected&&previousFocus.getClientRects().length)previousFocus.focus({preventScroll:true});
-    previousFocus=null;
+// 기존 답변 영역의 대기 그래픽. 별도 화면이나 모달을 만들지 않습니다.
+window.instepSplash={
+  create(label){
+    const wrapper=document.createElement('div');wrapper.className='inline-splash';
+    const image=document.createElement('img');image.src='/assets/instep-splash.gif';image.alt='INSTEP 고양이 오비탈';image.width=600;image.height=641;
+    const caption=document.createElement('p');caption.textContent=label;
+    wrapper.append(image,caption);return wrapper;
   }
-  function show(name){
-    if(overlay.hidden)previousFocus=document.activeElement;
-    clearTimeout(finishTimer);clearTimeout(fadeTimer);
-    label.textContent=name+' 화면으로 이동합니다.';
-    overlay.classList.remove('is-leaving');overlay.hidden=false;
-    app.inert=true;app.setAttribute('aria-busy','true');
-    fadeTimer=setTimeout(()=>overlay.classList.add('is-leaving'),860);
-    finishTimer=setTimeout(hide,1000);
-  }
-  window.instepSplash={show,hide};
-})();
+};
