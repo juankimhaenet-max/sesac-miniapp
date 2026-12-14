@@ -459,10 +459,56 @@ for(const button of document.querySelectorAll('#navigation .nav-items button,#lo
 (() => {
   const glow=document.createElement('span');glow.id='pointer-glow';glow.className='pointer-glow';glow.setAttribute('aria-hidden','true');document.body.append(glow);
   const pointer=matchMedia('(hover:hover) and (pointer:fine)');let frame=0,x=0,y=0;
-  const hide=()=>{cancelAnimationFrame(frame);frame=0;glow.classList.remove('is-visible');};
+  const symbol=$('dashboard-open');
+  let flight=null;
+  function release(){
+    flight?.cancel();
+    flight=null;
+    glow.classList.remove('in-flight');
+  }
+  function absorb(){
+    const box=symbol.querySelector('.nav-symbol-slot').getBoundingClientRect();
+    const cx=box.left+box.width*.16,cy=box.top+box.height*.84;
+    const pose=(px,py,w,h,angle=40)=>`translate3d(${px}px,${py}px,0) rotate(${angle}deg) scale(${w},${h})`;
+    // Keep one mask for the full arrow and slide the light along its centerline.
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d','M5.3 39.2 C16 48.7 34 42.2 40.6 26.5 Q41.7 23.9 43.6 21.2');
+    const length=path.getTotalLength();
+    const arrow={
+      transform:pose(box.left+box.width/2,box.top+box.height/2,box.width/48,box.height/48,0),
+      clipPath:'path("M5.3 39.2 C15 46 33 40.5 39.5 26 L36.2 25.6 L43.6 21.2 L43.1 29.1 L41.6 27.2 C35.6 44.4 15 49.1 5.3 39.2 Z")',
+      backgroundRepeat:'no-repeat',borderRadius:'0px'
+    };
+    const sweep=Array.from({length:31},(_,i)=>{
+      const t=i/30;
+      const point=path.getPointAtLength(length*t*(.2+.8*t));
+      const radius=8+11*t**12;
+      return {...arrow,offset:.49+.26*t,opacity:Math.min(1,t*10),
+        backgroundSize:2*radius+'px '+2*radius+'px',
+        backgroundPosition:(point.x-radius)+'px '+(point.y-radius)+'px'};
+    });
+    glow.classList.add('in-flight');
+    flight=glow.animate([
+      {offset:0,transform:pose(x,y,1,1),opacity:1},
+      {offset:.13,transform:pose(x,y,1.45,1.45),opacity:1,easing:'ease-in'},
+      {offset:.32,transform:pose((x+cx)/2-9,(y+cy)/2+3,.85,1.12),opacity:1},
+      {offset:.45,transform:pose(cx,cy,0,0),opacity:0,backgroundSize:'48px 48px',backgroundPosition:'0px 0px'},
+      ...sweep,
+      {...sweep.at(-1),offset:.80,easing:'steps(1,end)'},
+      {...sweep.at(-1),offset:.81,opacity:0},
+      {...sweep.at(-1),offset:1,opacity:0}
+    ],{duration:1450});
+    flight.onfinish=()=>{
+      if(symbol.matches(':hover')&&glow.classList.contains('is-visible'))absorb();
+      else release();
+    };
+  }
+  symbol.addEventListener('pointerleave',release);
+  const hide=()=>{release();cancelAnimationFrame(frame);frame=0;glow.classList.remove('is-visible');};
   document.addEventListener('pointermove',event=>{
     if(!pointer.matches||event.pointerType==='touch'){hide();return;}
     x=event.clientX;y=event.clientY;
+    if(!flight && symbol.contains(event.target))absorb();
     if(!frame)frame=requestAnimationFrame(()=>{glow.style.transform=`translate3d(${x}px,${y}px,0)`;glow.classList.add('is-visible');frame=0;});
   },{passive:true});
   document.addEventListener('pointerout',event=>{if(!event.relatedTarget)hide();},{passive:true});

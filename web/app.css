@@ -338,8 +338,10 @@ body.oauth-complete{display:grid;place-items:center;min-height:100dvh}.oauth-com
 .history-edit-row:active,.history-edit-row>.history-card:active{cursor:grabbing}
 #history .history-edit-row>.history-card{padding-right:46px}
 
-#dashboard-open{cursor:pointer;padding:0;background:transparent;border:0;display:grid;place-items:center}
-#dashboard-open[aria-pressed=true]{filter:drop-shadow(0 0 7px #bcd6ff77)}
+#dashboard-open{align-self:center;flex:none;gap:inherit;cursor:pointer;padding:0;background:transparent;border:0;display:grid;place-items:center;position:relative;overflow:visible}
+#dashboard-open:hover img{filter:brightness(.65)}
+.pointer-glow.in-flight{background:radial-gradient(circle closest-side,#fff 0 27%,#ffffffdc 33%,#ffffff77 46%,#ffffff22 65%,transparent 100%);mix-blend-mode:normal}
+#dashboard-open[aria-pressed=true]{filter:drop-shadow(0 0 7px #ffffff77)}
 #app.dashboard-open main,#app.dashboard-open #resources{display:none}
 #dashboard:not([hidden]){grid-column:2/-1;display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-width:0;min-height:0;padding:8px 10px}
 .dash-head,#dash-tabs,.dash-pages{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
