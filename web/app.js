@@ -269,7 +269,7 @@ async function ask(follow){
 }
 function setResources(open){$('app').classList.toggle('resources-open',open);$('expand-resources').setAttribute('aria-expanded',String(open));$('expand-resources').title=open?'필수 예시와 기록 접기':'필수 예시와 기록 펼치기';}
 $('expand-resources').onclick=()=>setResources(!$('app').classList.contains('resources-open'));
-$('expand-nav').onclick=()=>{const open=$('app').classList.toggle('nav-open');$('expand-nav').setAttribute('aria-expanded',String(open));$('expand-nav').setAttribute('aria-label',open?'메뉴 접기':'메뉴 펼치기');$('expand-nav').title=open?'메뉴 접기':'메뉴 펼치기';requestAnimationFrame(updateNavLens);};
+$('expand-nav').onclick=()=>{const open=$('app').classList.toggle('nav-open');$('expand-nav').setAttribute('aria-expanded',String(open));$('expand-nav').setAttribute('aria-label',open?'메뉴 접기':'메뉴 펼치기');requestAnimationFrame(updateNavLens);};
 document.querySelectorAll('[data-feature]').forEach(el=>el.onclick=()=>selectFeature(el.dataset.feature));
 function switchResourceView(view){resourceView=view;$('filter').value='';renderResources();document.querySelector('.resource-scroll').scrollTop=0;}
 for(const tab of document.querySelectorAll('[data-resource-view]')){
