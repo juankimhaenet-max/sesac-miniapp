@@ -154,7 +154,7 @@ function renderResources(){
   $('resource-context').textContent=view==='history'?names[current]+'에서 저장한 질문을 다시 열어 보세요.':names[current]+'의 필수 예시를 골라 바로 질문하세요.';
 
 }
-enableCardDrag($('history'),'.history-edit-row',()=>historyEditing&&!busy,async cards=>{
+const finishHistoryDrag=enableCardDrag($('history'),'.history-edit-row',()=>historyEditing&&!busy,async cards=>{
   const preview=cards.map(row=>row.historyInput);
   const visible=new Set(preview);
   let index=0;
@@ -185,6 +185,7 @@ async function changeHistory(action,items){
 }
 $('history-edit').onclick=()=>{
   if(busy||featureLoading)return;
+  if(historyEditing)finishHistoryDrag();
   historyEditing=!historyEditing;selectedHistory.clear();renderResources();
 };
 $('history-delete').onclick=async()=>{
@@ -525,7 +526,10 @@ function setDashEdit(active){
   }
   updateDashDelete();
 }
-$('dash-edit').onclick=()=>setDashEdit(!dashEditing);
+$('dash-edit').onclick=()=>{
+  if(dashEditing)finishDashboardDrag();
+  setDashEdit(!dashEditing);
+};
 $('dash-delete').onclick=async()=>{
   const selected=[...dashGrid.querySelectorAll('.dash-check:checked')];
   if(!selected.length||dashSaving||!confirm('선택한 '+selected.length+'개의 학습 기록과 이어진 대화를 함께 삭제할까요?'))return;
@@ -620,8 +624,9 @@ function enableCardDrag(grid,selector,enabled,save){
     if(cards.every((c,i)=>original[i]===c))return;
     save(cards);
   }
+  return ()=>finishDrag(false);
 }
-enableCardDrag(dashGrid,'.dash-tile',()=>dashEditing&&!dashSaving,async cards=>{
+const finishDashboardDrag=enableCardDrag(dashGrid,'.dash-tile',()=>dashEditing&&!dashSaving,async cards=>{
   dashSaving=true;
   updateDashDelete();
   try{await api('/api/dashboard/order',{items:cards.map(c=>c.record.key)});}
