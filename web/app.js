@@ -1,8 +1,33 @@
 'use strict';
 const $ = id => document.getElementById(id);
+function resizeQuestion(){
+  const field=$('question');
+  if(!field.getClientRects().length)return;
+  const limit=Math.min(180,Math.max(80,window.innerHeight*.22));
+  field.style.height='auto';
+  const desired=field.scrollHeight;
+  field.style.height=Math.max(34,Math.min(desired,limit))+'px';
+  field.style.overflowY=desired>limit?'auto':'hidden';
+}
+function setQuestion(value){$('question').value=value;resizeQuestion();}
 const names = {python:'파이썬', task:'git,github 작업순서', command:'git 명령어'};
+let resourceView=null;
 let current = 'python', csrf = '', workspace = null, examples = {}, history = [], busy = false, generation = 0;
-function notice(message='', error=false){$('notice').textContent=message;$('notice').classList.toggle('error',error);}
+function notice(message='', error=false){
+  $('notice').textContent=message;$('notice').classList.toggle('error',error);
+  const state=error?'error':busy?'busy':message.includes('저장')?'saved':'ready';
+  $('motion-state').dataset.state=state;
+  $('motion-state').querySelector('.island-label').textContent=error?'다시 확인해 주세요':busy?'생각을 정리하는 중':state==='saved'?'기록에 담았어요':'학습 준비';
+}
+function updateNavLens(){
+  const active=document.querySelector('.nav-items button.active');
+  if(active)$('nav-lens').style.setProperty('--lens-y',active.offsetTop+'px');
+}
+function learningObject(){
+  const object=element('div','learning-object');object.setAttribute('aria-hidden','true');
+  object.append(element('span','object-core',current==='python'?'</>':current==='task'?'⑂':'>_'),element('i','object-dot'),element('i','object-dot'));
+  return object;
+}
 async function api(url, body){
   const response=await fetch(url,{credentials:'same-origin',method:body?'POST':'GET',headers:body?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{},body:body?JSON.stringify(body):undefined});
   const data=await response.json().catch(()=>({error:'서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'}));
@@ -10,7 +35,7 @@ async function api(url, body){
   if(!response.ok)throw new Error(data.error||'요청을 처리하지 못했습니다.');
   return data;
 }
-function showLogin(configured){$('app').hidden=true;$('login').hidden=false;if(!configured){$('login-status').textContent='로그인 연결을 준비하고 있어요. 잠시 후 다시 접속해 주세요.';document.querySelector('.google').setAttribute('aria-disabled','true');}}
+function showLogin(configured){$('app').hidden=true;window.instepSplash.hide();$('login').hidden=false;if(!configured){$('login-status').textContent='로그인 연결을 준비하고 있어요. 잠시 후 다시 접속해 주세요.';document.querySelector('.google').setAttribute('aria-disabled','true');}}
 function element(tag, className, text){const el=document.createElement(tag);if(className)el.className=className;if(text!==undefined)el.textContent=text;return el;}
 // 모델 출력은 HTML로 삽입하지 않습니다. 코드·강조 등 허용한 서식만 DOM으로 만듭니다.
 function inline(parent,text){
@@ -39,39 +64,127 @@ function renderAnswer(text, first=false){
 }
 function render(){
   const container=$('conversation');container.replaceChildren();
-  if(!workspace){const empty=element('div','empty');empty.append(element('span','','⌘'),element('h2','','궁금한 코드를 물어보세요.'),element('p','','코드나 키워드를 붙여넣거나, 오른쪽 필수 예시로 시작해 보세요.'));container.append(empty);}
+  if(!workspace){
+    const empty=element('div','empty');
+    const prompts={python:['코드의 의미가 선명해지는 순간.','코드나 키워드를 붙여넣어 보세요. 쉬운 비유와 예시로 함께 풀어봐요.'],task:['다음에 할 일이 선명해지도록.','하고 싶은 Git·GitHub 작업을 알려 주세요. 순서와 이유를 함께 정리해요.'],command:['명령어 한 줄, 원리까지.','궁금한 Git 명령어를 입력해 보세요. 무엇이 어떻게 바뀌는지 살펴봐요.']};
+    empty.append(learningObject(),element('h2','',busy?'설명을 정리하고 있어요.':prompts[current][0]),element('p','',busy?'잠시만 기다려 주세요. 답변은 학습 기록에도 보관돼요.':prompts[current][1]));
+    if(busy){const dots=element('div','pending-dots');dots.setAttribute('aria-hidden','true');dots.append(element('i'),element('i'),element('i'));empty.append(dots);}
+    container.append(empty);
+  }
   else{container.append(element('div','user-message',workspace.source));if(current==='python'){workspace.history.forEach((item,index)=>{if(item.role==='user')container.append(element('div','user-message',item.content));else renderAnswer(item.content,index===0);});}else renderAnswer(workspace.answer,true);}
   $('mode').hidden=current!=='python';$('mode').querySelector('[value=follow]').disabled=!workspace;
-  $('mode').value=workspace&&current==='python'?'follow':'new';$('download').disabled=!workspace;
+  $('mode').value=workspace&&current==='python'?'follow':'new';
 }
-function resourceButton(label,input){const button=element('button','resource-button',label);button.title=input;button.onclick=()=>{if(busy)return;$('question').value=input;ask(false);if(innerWidth<=700)setResources(false);};return button;}
+function resourceButton(label,input){const button=element('button','resource-button',label);button.title=input;button.onclick=()=>{if(busy)return;setQuestion(input);ask(false);if(innerWidth<=1180)setResources(false);};return button;}
 function renderResources(){
   const filter=$('filter').value.toLowerCase();$('examples').replaceChildren();$('history').replaceChildren();
-  for(const [category,items] of Object.entries(examples)){const section=element('details');section.open=!!filter;section.append(element('summary','',category));let count=0;for(const item of items){const [label,input]=Array.isArray(item)?item:[item,item];if((label+' '+input).toLowerCase().includes(filter)){section.append(resourceButton(label,input));count++;}}if(count)$('examples').append(section);}
-  for(const input of history){if(input.toLowerCase().includes(filter))$('history').append(resourceButton(input,input));}
-  $('history-count').textContent=String(history.length);if(!history.length)$('history').append(element('p','muted','아직 저장한 기록이 없어요.'));
+  for(const [category,items] of Object.entries(examples)){
+    const section=element('details','example-category');section.open=true;
+    const summary=element('summary','',category),options=element('div','example-options');let count=0;
+    for(const item of items){
+      const [label,input]=Array.isArray(item)?item:[item,item];
+      if((label+' '+input).toLowerCase().includes(filter)){options.append(resourceButton(label,input));count++;}
+    }
+    if(count){summary.append(element('span','category-count',String(count)));section.append(summary,options);$('examples').append(section);}
+  }
+  if(!$('examples').children.length)$('examples').append(element('p','muted','검색어에 맞는 예시가 없어요.'));
+  const visible=history.filter(input=>input.toLowerCase().includes(filter));
+  for(const input of visible){
+    const button=resourceButton('',input),reopen=button.onclick;
+    button.classList.add('history-card');
+    const isCurrent=!!workspace&&workspace.source.trim()===input.trim();
+    button.classList.toggle('is-current',isCurrent);
+    const meta=element('span','history-card-meta');meta.append(element('span','',names[current]));
+    if(isCurrent)meta.append(element('span','history-current-label','현재 학습'));
+    const lines=input.trim().split('\n');
+    button.append(meta,element('span','history-card-title',lines[0].slice(0,160)));
+    if(lines.length>1)button.append(element('code','history-preview',lines.slice(0,3).map(line=>line.slice(0,120)).join('\n')));
+    const action=element('span','history-card-action',isCurrent?'이어서 보기':'저장한 해설 다시 보기');
+    action.append(element('span','','↗'));button.append(action);
+    button.onclick=()=>{
+      if(busy)return;
+      if(workspace&&workspace.source.trim()===input.trim()){
+        $('conversation').scrollTop=0;notice();
+        if(innerWidth<=1180)setResources(false);$('question').focus();
+      }else reopen();
+    };
+    $('history').append(button);
+  }
+  if(!visible.length){
+    const empty=element('div','history-empty');
+    empty.append(element('strong','',history.length?'찾는 질문이 없어요.':'첫 질문부터 차곡차곡.'),element('p','',history.length?'다른 키워드로 검색해 보세요.':'질문하고 나면 이곳에서 저장한 해설을 다시 볼 수 있어요.'));
+    if(!history.length){const start=element('button','history-start','필수 예시로 시작하기');start.onclick=()=>switchResourceView('examples');empty.append(start);}
+    $('history').append(empty);
+  }
+  $('history-count').textContent=String(history.length);
+  $('example-count').textContent=String(Object.values(examples).reduce((sum,items)=>sum+items.length,0));
+  $('history-summary').textContent=filter?visible.length+'개의 검색 결과':history.length+'개의 저장한 질문';
+  const view=resourceView||(history.length?'history':'examples');
+  for(const name of ['examples','history']){
+    const selected=view===name,tab=$('resource-tab-'+name);
+    tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;
+    $('resource-'+name).hidden=!selected;
+  }
+  $('filter').placeholder=view==='history'?'저장한 질문에서 찾기':'필수 예시에서 찾기';
+  $('resource-context').textContent=view==='history'?names[current]+'에서 저장한 질문을 다시 열어 보세요.':names[current]+'의 필수 예시를 골라 바로 질문하세요.';
+
 }
-function setBusy(value){busy=value;for(const id of ['send','paste','mode'])$(id).disabled=value;$('question').readOnly=value;document.querySelectorAll('[data-feature],.resource-button').forEach(el=>el.disabled=value);$('composer').setAttribute('aria-busy',String(value));}
+function setBusy(value){busy=value;$('app').classList.toggle('is-thinking',value);for(const id of ['send','paste','mode'])$(id).disabled=value;$('question').readOnly=value;document.querySelectorAll('[data-feature],.resource-button').forEach(el=>el.disabled=value);$('composer').setAttribute('aria-busy',String(value));if(!value)notice($('notice').textContent,$('notice').classList.contains('error'));}
 async function selectFeature(name){
-  if(busy)return;const token=++generation;current=name;workspace=null;examples={};history=[];$('feature-name').textContent=names[name];$('context-label').textContent=names[name];$('question').value='';$('filter').value='';document.querySelectorAll('[data-feature]').forEach(el=>{el.classList.toggle('active',el.dataset.feature===name);el.setAttribute('aria-current',el.dataset.feature===name?'page':'false');});render();renderResources();notice('학습 기록을 불러오는 중…');
+  if(busy||!Object.hasOwn(names,name))return;window.instepSplash.show(names[name]);const token=++generation;current=name;workspace=null;examples={};history=[];$('feature-name').textContent=names[name];$('context-label').textContent=names[name];setQuestion('');$('filter').value='';document.querySelectorAll('[data-feature]').forEach(el=>{el.classList.toggle('active',el.dataset.feature===name);el.setAttribute('aria-current',el.dataset.feature===name?'page':'false');});render();renderResources();requestAnimationFrame(updateNavLens);notice('학습 기록을 불러오는 중…');
   try{const data=await api('/api/state?feature='+name);if(token!==generation)return;({workspace,examples,history}=data);render();renderResources();notice();}catch(error){if(token===generation)notice(error.message,true);}
 }
 async function ask(follow){
-  if(busy)return;const text=$('question').value;if(!text.trim()){setBusy(true);try{await api('/api/ask',{feature:current,text,follow:false});}catch(error){notice(error.message,true);}finally{workspace=null;render();setBusy(false);}return;}if(text.length>12000){notice('입력은 12,000자 이내로 줄여 주세요.',true);return;}
+  if(busy)return;const text=$('question').value;if(!text.trim()){setBusy(true);try{await api('/api/ask',{feature:current,text,follow:false});}catch(error){notice(error.message,true);}finally{workspace=null;render();renderResources();setBusy(false);}return;}if(text.length>12000){notice('입력은 12,000자 이내로 줄여 주세요.',true);return;}
   const token=++generation;setBusy(true);notice('답변을 만들고 있어요…');$('notice').classList.add('loading');
   if(!follow){workspace=null;render();}
-  try{const data=await api('/api/ask',{feature:current,text,follow:!!follow});if(token!==generation)return;workspace=data.workspace;history=data.history;$('question').value='';render();renderResources();notice(data.cached?'저장한 답변을 불러왔어요.':'답변과 학습 기록을 저장했어요.');$('conversation').scrollTop=follow?$('conversation').scrollHeight:0;}
+  try{const data=await api('/api/ask',{feature:current,text,follow:!!follow});if(token!==generation)return;workspace=data.workspace;history=data.history;setQuestion('');render();renderResources();notice(data.cached?'저장한 답변을 불러왔어요.':'답변과 학습 기록을 저장했어요.');$('conversation').scrollTop=follow?$('conversation').scrollHeight:0;}
   catch(error){if(token===generation)notice(error.message,true);}
   finally{$('notice').classList.remove('loading');setBusy(false);$('question').focus();}
 }
 function setResources(open){$('app').classList.toggle('resources-open',open);$('expand-resources').setAttribute('aria-expanded',String(open));$('expand-resources').title=open?'필수 예시와 기록 접기':'필수 예시와 기록 펼치기';}
 $('expand-resources').onclick=()=>setResources(!$('app').classList.contains('resources-open'));
-$('expand-nav').onclick=()=>{const open=$('app').classList.toggle('nav-open');$('expand-nav').setAttribute('aria-expanded',String(open));$('expand-nav').setAttribute('aria-label',open?'메뉴 접기':'메뉴 펼치기');};
+$('expand-nav').onclick=()=>{const open=$('app').classList.toggle('nav-open');$('expand-nav').setAttribute('aria-expanded',String(open));$('expand-nav').setAttribute('aria-label',open?'메뉴 접기':'메뉴 펼치기');$('expand-nav').title=open?'메뉴 접기':'메뉴 펼치기';requestAnimationFrame(updateNavLens);};
 document.querySelectorAll('[data-feature]').forEach(el=>el.onclick=()=>selectFeature(el.dataset.feature));
+function switchResourceView(view){resourceView=view;$('filter').value='';renderResources();document.querySelector('.resource-scroll').scrollTop=0;}
+for(const tab of document.querySelectorAll('[data-resource-view]')){
+  tab.onclick=()=>switchResourceView(tab.dataset.resourceView);
+  tab.onkeydown=event=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    event.preventDefault();
+    const view=event.key==='Home'?'examples':event.key==='End'?'history':tab.dataset.resourceView==='examples'?'history':'examples';
+    switchResourceView(view);$('resource-tab-'+view).focus();
+  };
+}
 $('filter').oninput=renderResources;
+window.addEventListener('resize',()=>{updateNavLens();resizeQuestion();});
+$('question').addEventListener('input',resizeQuestion);
+if('ResizeObserver' in window){
+  let lastQuestionWidth=-1;
+  const questionLayout=new ResizeObserver(entries=>{const width=entries[0].contentRect.width;if(width!==lastQuestionWidth){lastQuestionWidth=width;resizeQuestion();}});
+  questionLayout.observe($('question'));
+}
 $('composer').onsubmit=event=>{event.preventDefault();ask(current==='python'&&$('mode').value==='follow');};
 $('question').onkeydown=event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();$('composer').requestSubmit();}};
-$('paste').onclick=async()=>{try{const text=await navigator.clipboard.readText();if(!text.trim()){notice('클립보드가 비어 있어요. 코드를 복사해 주세요.',true);return;}if(text.length>12000){notice('붙여넣을 내용은 12,000자 이내로 줄여 주세요.',true);return;}$('question').value=text;await ask(false);}catch{notice('클립보드 권한을 확인하거나 입력창에 직접 붙여넣어 주세요.',true);$('question').focus();}};
-$('logout').onclick=async()=>{if(busy)return;try{await api('/auth/logout',{});workspace=null;history=[];examples={};$('conversation').replaceChildren();$('history').replaceChildren();$('question').value='';location.assign('/');}catch(error){notice(error.message,true);}};
-$('download').onclick=()=>{if(!workspace)return;const text='# '+names[current]+'\n\n'+workspace.source+'\n\n'+(current==='python'?workspace.history.map(item=>item.role==='user'?'## 질문\n'+item.content:item.content).join('\n\n'):workspace.answer);const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}));link.download='코드-학습-해설.md';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);};
+$('paste').onclick=async()=>{try{const text=await navigator.clipboard.readText();if(!text.trim()){notice('클립보드가 비어 있어요. 코드를 복사해 주세요.',true);return;}if(text.length>12000){notice('붙여넣을 내용은 12,000자 이내로 줄여 주세요.',true);return;}setQuestion(text);await ask(false);}catch{notice('클립보드 권한을 확인하거나 입력창에 직접 붙여넣어 주세요.',true);$('question').focus();}};
+$('logout').onclick=async()=>{if(busy)return;try{await api('/auth/logout',{});workspace=null;history=[];examples={};$('conversation').replaceChildren();$('history').replaceChildren();setQuestion('');location.assign('/');}catch(error){notice(error.message,true);}};
 (async()=>{try{const data=await api('/api/session');csrf=data.csrf;if(!data.authenticated){showLogin(data.configured);if(new URLSearchParams(location.search).has('login'))$('login-status').textContent='로그인을 마치지 못했어요. Google로 로그인을 다시 눌러 주세요.';return;}$('login').hidden=true;$('app').hidden=false;await selectFeature('python');}catch{$('login').hidden=false;$('login-status').textContent='서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.';}})();
+
+// 유리 표면의 반사광만 포인터를 따라 움직입니다. 텍스트·레이아웃은 움직이지 않습니다.
+const glassSurfaces=document.querySelectorAll('#navigation,#resources,#composer,.google');
+const glassMotion=matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
+for(const surface of glassSurfaces){
+  let frame=0,point=null;
+  surface.addEventListener('pointermove',event=>{
+    if(!glassMotion.matches)return;
+    const rect=surface.getBoundingClientRect();
+    point=[(event.clientX-rect.left)/rect.width*100,(event.clientY-rect.top)/rect.height*100];
+    if(!frame)frame=requestAnimationFrame(()=>{
+      surface.style.setProperty('--glass-x',point[0].toFixed(1)+'%');
+      surface.style.setProperty('--glass-y',point[1].toFixed(1)+'%');frame=0;
+    });
+  });
+  const reset=()=>{cancelAnimationFrame(frame);frame=0;surface.style.removeProperty('--glass-x');surface.style.removeProperty('--glass-y');};
+  surface.addEventListener('pointerleave',reset);
+  glassMotion.addEventListener('change',reset);
+}

@@ -70,6 +70,12 @@ class WebTests(unittest.TestCase):
         self.assertEqual(signature(FEATURES['task']),signature(source['feature_1']))
         py=definitions('python_helper.py',{'PYTHON_PROMPT','MAX_INPUT','explain_python'})
         self.assertEqual(signature(FEATURES['python']),signature(py['explain_python']))
+    def test_splash_assets(self):
+        for path,content_type in [('/assets/instep-symbol.svg','image/svg+xml'),('/assets/instep-splash.gif','image/gif'),('/static/splash.js','javascript')]:
+            response=self.client.get(path)
+            self.assertEqual(response.status_code,200,path)
+            self.assertIn(content_type,response.content_type)
+            response.close()
     def test_static_security(self):
         response=self.client.get('/')
         self.assertEqual(response.status_code,200)

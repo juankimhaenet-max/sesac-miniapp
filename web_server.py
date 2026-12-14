@@ -83,7 +83,7 @@ def create_app(config=None):
 
     @app.get("/assets/<name>")
     def asset(name):
-        if name not in ("login-cat-stairs.webp", "learning-symbol.webp", "github.svg"):
+        if name not in ("login-cat-stairs.webp", "learning-symbol.webp", "github.svg", "instep-splash.gif", "instep-symbol.svg"):
             return "", 404
         return send_from_directory(ROOT / "assets", name)
 
