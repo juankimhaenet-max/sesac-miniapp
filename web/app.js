@@ -452,11 +452,17 @@ async function updateMuseConnection(action){
   try{
     const data=await api('/api/muse/connection',action?{action}:undefined);
     if(!museDialog.open)return;
-    $('muse-status').textContent={
-      disconnected:'연결되지 않았어요.',
-      pending:'뮤즈에서 연결을 확인한 뒤 상태를 새로 확인해 주세요.',
-      connected:'뮤즈가 INSTEP 연결을 확인했어요.'
+    const connected=data.status==='connected';
+    museDialog.dataset.state=data.status;
+    $('muse-state').textContent={
+      disconnected:'연결 전',pending:'인증 대기 중',connected:'연결됨'
     }[data.status];
+    $('muse-ready').hidden=!connected;
+    $('muse-setup').hidden=false;
+    $('muse-setup').open=!connected;
+    $('muse-check').textContent=connected?'상태 새로고침':'연결 확인';
+    $('muse-status').textContent=action==='disconnect'?'연결을 해제했어요.':'';
+    if(connected)clearMuseKey();
     $('muse-issue').textContent=data.status==='disconnected'?'연결 키 만들기':'연결 키 다시 만들기';
     $('muse-disconnect').hidden=data.status==='disconnected';
     if(data.token){
@@ -465,6 +471,7 @@ async function updateMuseConnection(action){
       $('muse-copy-token').hidden=false;
     }
   }catch(error){
+    $('muse-state').textContent='확인 실패';
     $('muse-status').textContent=error.message;
   }finally{
     museButtons.forEach(button=>button.disabled=false);
@@ -472,7 +479,13 @@ async function updateMuseConnection(action){
   }
 }
 $('account-indicator').onclick=()=>{
+  $('muse-ready').hidden=true;
+  $('muse-setup').hidden=true;
+  $('muse-disconnect').hidden=true;
+  $('muse-state').textContent='연결 확인 중…';
+  delete museDialog.dataset.state;
   museDialog.showModal();
+  museDialog.scrollTop=0;
   if(!$('muse-check').disabled)updateMuseConnection();
 };
 museDialog.addEventListener('close',clearMuseKey);
@@ -480,7 +493,9 @@ $('muse-issue').onclick=()=>{
   if($('muse-disconnect').hidden||confirm('새 키를 발급하면 기존 연결 키가 해제됩니다. 계속할까요?'))updateMuseConnection('issue');
 };
 $('muse-check').onclick=()=>updateMuseConnection();
-$('muse-disconnect').onclick=()=>updateMuseConnection('disconnect');
+$('muse-disconnect').onclick=()=>{
+  if(confirm('연결을 해제하면 뮤즈에서 예약 퀴즈를 가져올 수 없어요. 해제할까요?'))updateMuseConnection('disconnect');
+};
 
 const accountDialog=$('account-dialog');
 let accountPopup=null,accountPoll=null,accountPending=false;

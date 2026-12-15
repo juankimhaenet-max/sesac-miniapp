@@ -521,15 +521,47 @@ nav #quiz-open .quiz-wordmark{width:36px;height:22px;overflow:visible;fill:curre
 
 #account-indicator{background:none;border:0;padding:0;text-align:left;cursor:pointer}
 #account-indicator:hover #account-initial{border-color:#ffffff85}
-.muse-fields label{display:block;margin:10px 0 4px;font-size:12px}
-.muse-fields input{width:100%;min-width:0;padding:8px}
-.muse-fields p,#muse-status{font-size:12px;line-height:1.55;color:#ccc}
-#muse-title small{font-size:.58em;color:#bdc9e0}
 
-.muse-steps{margin:0;padding-left:22px}
-.muse-steps li{padding:10px 0}
-.muse-steps p,.muse-note,#muse-local{font-size:12px;line-height:1.5;color:#b5b5be;margin:7px 0 0}
-.muse-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.muse-tools :is(button,a){padding:7px 9px;border:1px solid #ffffff27;border-radius:9px;background:#ffffff09;color:inherit;font-size:12px;text-decoration:none}
-.muse-tools :is(button,a):hover{background:#ffffff18}
-#muse-request{width:100%;margin-top:8px}
+#muse-dialog{
+  width:min(424px,calc(100vw - 28px));
+  padding:clamp(18px,5vw,26px);
+  background:radial-gradient(ellipse at top left,#35394566,transparent 55%),linear-gradient(145deg,#242426fa,#141415fa);
+  border:1px solid #ffffff26;
+  font-size:14px;
+  word-break:keep-all;
+  scrollbar-width:thin;
+}
+.muse-top,.muse-tools,.muse-footer,.muse-primary{display:flex;align-items:center;gap:10px}
+.muse-top{gap:14px;margin-bottom:22px}
+.muse-logo{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:#fafafa;box-shadow:0 5px 18px #0003}
+.muse-logo svg{width:42px;height:42px}
+#muse-title{display:flex;align-items:center;gap:9px;margin:0 0 4px;font-size:23px;letter-spacing:-.6px}
+#muse-title small{font-size:10px;letter-spacing:.08em;color:#cbd4e8;border:1px solid #bfcdff3b;padding:3px 6px;border-radius:6px}
+.muse-top form{margin-left:auto}
+.muse-close{width:32px;height:32px;border-radius:50%;font-size:21px;background:#ffffff0a;color:#ccc}
+#muse-state{display:flex;align-items:center;gap:6px;font-size:12px;color:#ccc}
+#muse-state:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+[data-state=connected] #muse-state{color:#94dfbb}
+[data-state=pending] #muse-state{color:#e6c58e}
+#muse-dialog p{font-size:13px;line-height:1.65;color:#bdbdc5;margin:6px 0 0}
+.muse-summary,.muse-steps{border:1px solid #ffffff12;border-radius:16px;background:#ffffff06;padding:17px}
+.muse-summary strong,.muse-steps strong{font-size:15px}
+.muse-example{margin-top:14px;border-left:2px solid #a3b9ec;padding-left:10px;font-size:13px;line-height:1.6;color:#e0e6f3}
+.muse-primary,.muse-tools :is(button,a),#muse-check{border:1px solid #ffffff20;border-radius:11px;padding:10px 13px;color:inherit;text-decoration:none;background:#ffffff09;font-size:13px;transition:background .18s}
+.muse-primary,#muse-dialog:not([data-state=connected]) #muse-check{justify-content:center;background:#f1f2f5;color:#161619;font-weight:700}
+.muse-primary{margin:14px 0 18px;padding:13px;font-size:14px}
+.muse-primary:hover{background:white}
+.muse-tools{flex-wrap:wrap;margin-top:10px}
+.muse-tools :is(button,a):hover,.muse-close:hover{background:#ffffff19}
+#muse-setup summary{cursor:pointer;color:#ddd;font-size:13px}
+#muse-dialog:not([data-state=connected]) summary{display:none}
+.muse-steps{margin:10px 0;padding-left:38px}
+.muse-steps li+li{margin-top:17px}
+.muse-steps li::marker{color:#afc4ed;font-weight:700}
+#muse-request,#muse-token{width:100%;padding:9px;margin-top:8px}
+#muse-dialog .muse-note{font-size:12px;margin:15px 0;color:#aaaab3}
+.muse-note b{color:#d6d9e4}
+#muse-status:empty{display:none}
+.muse-footer{border-top:1px solid #ffffff15;padding-top:14px;justify-content:space-between}
+#muse-disconnect{color:#e2a4a4;font-size:12px;padding:9px}
+#muse-dialog:focus-visible,#muse-dialog :focus-visible{box-shadow:0 0 0 2px #8595b4}
