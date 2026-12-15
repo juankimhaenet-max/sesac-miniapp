@@ -2,6 +2,7 @@
 from functools import wraps
 from hashlib import sha256
 import hmac
+import quiz
 import os
 from pathlib import Path
 import secrets
@@ -73,7 +74,7 @@ def create_app(config=None):
     def headers(response):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         if request.path.startswith(("/api/", "/auth/", "/oauth2callback")):
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -91,7 +92,10 @@ def create_app(config=None):
     @app.get("/api/session")
     def identity():
         session.setdefault("csrf", secrets.token_urlsafe(32))
-        return jsonify(authenticated=bool(ready() and session.get("owner")), configured=bool(ready()), csrf=session["csrf"])
+        return jsonify(authenticated=bool(ready() and session.get("owner")), configured=bool(ready()),
+                       csrf=session["csrf"], account_name=session.get("account_name", ""),
+                       account_email=session.get("account_email", ""),
+                       account_picture=session.get("account_picture", ""))
 
     @app.get("/auth/login")
     def login():
@@ -132,7 +136,14 @@ def create_app(config=None):
                 session.clear()
             return redirect("/?login=failed")
         session.clear()
-        session.update(owner=owner, csrf=secrets.token_urlsafe(32))
+        claims = token["userinfo"]
+        picture = claims.get("picture", "")
+        parsed_picture = urlsplit(picture)
+        if parsed_picture.scheme != "https" or not (parsed_picture.hostname or "").endswith(".googleusercontent.com"):
+            picture = ""
+        session.update(owner=owner, csrf=secrets.token_urlsafe(32),
+                       account_name=claims.get("name", ""), account_email=claims.get("email", ""),
+                       account_picture=picture)
         if switching:
             return switch_result("success")
         return redirect("/")
@@ -206,6 +217,45 @@ def create_app(config=None):
         cloud.save_workspace("dashboard_order", "v1",
                              [next(replacements) if k in chosen else k for k in keys])
         return jsonify(ok=True)
+
+    @app.post("/api/quiz/start")
+    @protected
+    def quiz_start():
+        cloud = store.storage.get()
+        try:
+            questions = quiz.create(cloud, cloud.load_workspace("quiz_misses", "v1") or {})
+        except CloudStoreError:
+            raise
+        except Exception:
+            return jsonify(error="문제를 만들거나 검토하지 못했어요. 잠시 후 다시 시도해 주세요."), 502
+        token = secrets.token_hex(16)
+        if questions:
+            cloud.save_workspace("quiz_round", "v1", dict(token=token, questions=questions))
+        return jsonify(token=token, questions=[{k:v for k,v in q.items()
+            if k in ("feature","question","code","options")} for q in questions])
+
+    @app.post("/api/quiz/answer")
+    @protected
+    def quiz_answer():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ValueError("선택한 보기를 확인해 주세요.")
+        cloud = store.storage.get()
+        active = cloud.load_workspace("quiz_round", "v1")
+        index, choice = data.get("index"), data.get("choice")
+        if not active or active["token"] != data.get("token"):
+            raise ValueError("퀴즈가 만료됐어요. 새로 시작해 주세요.")
+        if (type(index) is not int or not 0 <= index < len(active["questions"])
+                or type(choice) is not int or not 0 <= choice < 4):
+            raise ValueError("선택한 보기를 확인해 주세요.")
+        q = active["questions"][index]
+        misses = cloud.load_workspace("quiz_misses", "v1") or {}
+        if choice == q["correct"]:
+            misses.pop(q["key"], None)
+        else:
+            misses[q["key"]] = q["question"]
+        cloud.save_workspace("quiz_misses", "v1", misses)
+        return jsonify(q)
 
     @app.get("/api/dashboard")
     @protected

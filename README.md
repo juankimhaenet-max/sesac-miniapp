@@ -336,3 +336,4 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-14 | 질문 박스 글자만 2px 확대 | web/app.css, README.md | 질문 글자 크기를 15px에서 17px로 변경 |
 | 2026-12-14 | 질문 옆에서 오른쪽으로 이모지 선택창 열기 | web/app.js, web/app.css, web_server.py, test_web.py, README.md | 원 질문과 후속 질문에서 대시보드 카드의 감정표현 선택·변경·해제 및 동기화 |
 | 2026-12-15 | 이모지와 오답을 반영한 복습 퀴즈 설계 | docs/superpowers/specs/2026-12-15-quiz-design.md, README.md | 출제 비율과 검토 및 재도전 흐름 정리 |
+| 2026-12-15 | 맞춤형 복습 퀴즈 구현 | quiz.py, web_server.py, web/index.html, web/app.js, web/app.css, deployment/prepare.py, test_quiz.py | 학습 기록 기반 4지선다 생성과 검토, 계정별 오답 복습, 해설과 재도전 추가 |

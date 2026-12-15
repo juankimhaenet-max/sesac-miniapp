@@ -3,7 +3,7 @@ from pathlib import Path
 import shutil
 ROOT=Path(__file__).resolve().parent.parent
 TARGET=ROOT/'.local/vercel-web'
-FILES=['main.py','web_server.py','web_features.py','solar.py','cloud_store.py','learning_store.py',
+FILES=['quiz.py','main.py','web_server.py','web_features.py','solar.py','cloud_store.py','learning_store.py',
        'app.py','python_helper.py','learning_examples.py','web/index.html','web/app.css','web/app.js','web/splash.js','web/oauth-complete.html','web/oauth-complete.js','web/water-surface.svg','web/water-droplet.svg',
        'assets/login-cat-stairs.webp','assets/learning-symbol.webp','assets/instep-splash.gif','assets/instep-symbol.svg']
 def prepare(target=None):

@@ -454,7 +454,7 @@ $('confirm-logout').onclick=async()=>{
   try{await api('/auth/logout',{});workspace=null;history=[];examples={};$('conversation').replaceChildren();$('history').replaceChildren();setQuestion('');location.assign('/');}
   catch(error){$('account-status').textContent=error.message;$('confirm-logout').disabled=false;}
 };
-(async()=>{try{const data=await api('/api/session');csrf=data.csrf;if(!data.authenticated){showLogin(data.configured);if(new URLSearchParams(location.search).has('login'))$('login-status').textContent='로그인을 마치지 못했어요. Google로 로그인을 다시 눌러 주세요.';return;}$('login').hidden=true;$('app').hidden=false;await selectFeature('python');}catch{$('login').hidden=false;$('login-status').textContent='서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.';}})();
+(async()=>{try{const data=await api('/api/session');csrf=data.csrf;if(!data.authenticated){showLogin(data.configured);if(new URLSearchParams(location.search).has('login'))$('login-status').textContent='로그인을 마치지 못했어요. Google로 로그인을 다시 눌러 주세요.';return;}const account=data.account_email||data.account_name||'Google 계정';$('account-letter').textContent=(data.account_name||data.account_email||'G').trim().charAt(0).toUpperCase();$('account-email').textContent=account;$('account-indicator').title=account;const picture=$('account-picture');if(data.account_picture){picture.onload=()=>{picture.hidden=false};picture.onerror=()=>{picture.hidden=true};picture.src=data.account_picture;}$('login').hidden=true;$('app').hidden=false;await selectFeature('python');}catch{$('login').hidden=false;$('login-status').textContent='서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.';}})();
 
 // 유리 표면의 반사광만 포인터를 따라 움직입니다. 텍스트·레이아웃은 움직이지 않습니다.
 const glassSurfaces=document.querySelectorAll('#navigation,#resources,#composer,.google');
@@ -646,6 +646,7 @@ let dashboardPage=0, topic='all', dashboardRequest=0;
 let dashboardSplashTimer;
 
 function toggleDashboard(open){
+  closeQuiz();
   dashboardRequest++;
   clearTimeout(dashboardSplashTimer);
   $('dashboard').hidden=!open;
@@ -985,4 +986,103 @@ for(const tab of document.querySelectorAll('[data-topic]')){
 }
 for(const menu of document.querySelectorAll('[data-feature]')){
   menu.addEventListener('click',()=>toggleDashboard(false));
+}
+
+const quizPanel=$('quiz-panel');
+let quizRun=0;
+function closeQuiz(){
+  if($('quiz').hidden)return;
+  quizRun++;
+  $('quiz').hidden=true;
+  $('app').classList.remove('quiz-open');
+  $('quiz-open').classList.remove('active');
+  document.querySelector('[data-feature="'+current+'"]').classList.add('active');
+  requestAnimationFrame(updateNavLens);
+}
+function quizButton(label,action,style=''){
+  const button=element('button',style,label);
+  button.onclick=action;
+  return button;
+}
+function quizIntro(){
+  quizRun++;
+  quizPanel.replaceChildren(element('small','','INSTEP  /  REVIEW'),
+    element('h1','','맞춤 퀴즈'),
+    element('p','','내가 헷갈린 개념부터 다시 풀어보세요. 지난 오답과 표시한 기록을 먼저 고르고, 다른 주제도 섞어 최대 5문제를 만들어요.'),
+    quizButton('내 기록으로 시작하기',startQuiz,'quiz-primary'));
+}
+$('quiz-open').onclick=()=>{
+  if(busy)return;
+  if(!$('quiz').hidden){closeQuiz();return;}
+  toggleDashboard(false);
+  setResources(false);
+  $('app').classList.add('quiz-open');
+  $('quiz').hidden=false;
+  document.querySelectorAll('[data-feature]').forEach(el=>el.classList.remove('active'));
+  $('quiz-open').classList.add('active');
+  requestAnimationFrame(updateNavLens);
+  quizIntro();
+};
+async function startQuiz(){
+  const run=++quizRun;
+  quizPanel.replaceChildren(window.instepSplash.create('학습 기록을 바탕으로 문제를 만들고 검토하고 있어요.'));
+  let round;
+  try{round=await api('/api/quiz/start',{});}
+  catch(error){
+    if(run===quizRun)quizPanel.replaceChildren(element('p','',error.message),quizButton('다시 시도',startQuiz,'quiz-primary'));
+    return;
+  }
+  if(run!==quizRun)return;
+  if(!round.questions.length){
+    quizPanel.replaceChildren(element('h2','','첫 학습 기록을 만들어 보세요'),
+      element('p','','파이썬이나 Git에 대해 질문한 뒤 돌아오면 복습 문제를 만들 수 있어요.'),
+      quizButton('학습하러 가기',closeQuiz,'quiz-primary'));
+    return;
+  }
+  function play(indices,retry=false){
+    const wrong=[];
+    function show(pos){
+      if(pos===indices.length){
+        quizPanel.replaceChildren(element('small','',retry?'다시 풀기 결과':'첫 풀이 결과'),
+          element('h1','',(indices.length-wrong.length)+' / '+indices.length+' 정답'),
+          element('p','',wrong.length?'틀린 개념은 다음 퀴즈에서도 먼저 복습해요.':'이번 문제를 모두 맞혔어요.'));
+        if(wrong.length)quizPanel.append(quizButton('틀린 문제 다시 풀기',()=>play(wrong,true),'quiz-primary'));
+        quizPanel.append(quizButton('새 퀴즈',startQuiz),quizButton('학습 기록 보기',()=>toggleDashboard(true)));
+        return;
+      }
+      const index=indices[pos],q=round.questions[index];
+      quizPanel.replaceChildren(element('small','',topics[q.feature]+'  ·  '+(retry?'재도전':'맞춤 퀴즈')+'   '+(pos+1)+' / '+indices.length),
+        element('h2','',q.question));
+      if(q.code)quizPanel.append(element('pre','',q.code));
+      const feedback=element('div','quiz-feedback');
+      const options=q.options.map((label,i)=>quizButton((i+1)+'.  '+label,async()=>{
+        options.forEach(b=>b.disabled=true);
+        feedback.textContent='채점하고 있어요…';
+        try{
+          const answer=await api('/api/quiz/answer',{token:round.token,index,choice:i});
+          if(run!==quizRun)return;
+          const ok=i===answer.correct;
+          if(!ok){wrong.push(index);options[i].classList.add('incorrect');}
+          options[answer.correct].classList.add('correct');
+          feedback.replaceChildren(element('strong','',ok?'정답이에요!':'정답은 '+(answer.correct+1)+'번이에요.'));
+          if(!ok)feedback.append(element('p','','내가 고른 보기 · '+answer.reasons[i]));
+          feedback.append(element('p','',answer.reasons[answer.correct]),
+            quizButton('학습 기록 다시 보기',()=>{
+              const body=$('dash-body');
+              body.replaceChildren(element('pre','',answer.source));
+              markdown(body,answer.answer);
+              $('dash-detail').showModal();
+            }),quizButton(pos+1===indices.length?'결과 보기':'다음 문제',()=>show(pos+1),'quiz-primary'));
+          feedback.scrollIntoView({block:'nearest'});
+        }catch(error){
+          feedback.replaceChildren(element('p','',error.message),quizButton('처음으로',quizIntro));
+          options.forEach(b=>b.disabled=false);
+        }
+      },'quiz-option'));
+      quizPanel.append(...options,feedback);
+      $('quiz').scrollTop=0;
+    }
+    show(0);
+  }
+  play(round.questions.map((_,i)=>i));
 }
