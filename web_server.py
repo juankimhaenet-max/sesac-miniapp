@@ -1,10 +1,11 @@
 """HTML 앱용 Python API. OAuth와 비밀 키는 서버에서 처리합니다."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from hashlib import sha256
 import hmac
 import quiz
 import re
+import requests
 import os
 from pathlib import Path
 import secrets
@@ -109,6 +110,58 @@ def create_app(config=None):
         if name not in ("login-cat-stairs.webp", "learning-symbol.webp", "github.svg", "instep-splash.gif", "instep-symbol.svg"):
             return "", 404
         return send_from_directory(ROOT / "assets", name)
+
+    @app.post("/api/feedback")
+    @protected
+    def send_feedback():
+        data = request.get_json(silent=True)
+        message = data.get("message") if isinstance(data, dict) else None
+        if not isinstance(message, str) or not 1 <= len(message.strip()) <= 2000:
+            raise ValueError("의견을 1~2,000자로 입력해 주세요.")
+        api_key = app.config.get("RESEND_API_KEY")
+        sender = app.config.get("FEEDBACK_FROM_EMAIL")
+        if not api_key or not sender:
+            return jsonify(error="메일 발송 설정이 아직 준비되지 않았어요."), 503
+        now = datetime.now(timezone.utc).timestamp()
+        if now - session.get("feedback_sent_at", 0) < 60:
+            return jsonify(error="다음 의견은 1분 뒤에 보낼 수 있어요."), 429
+
+        message = message.strip()
+        email = session.get("account_email")
+        payload = {"from": sender, "to": ["juankim.haenet@gmail.com"], "subject": "INSTEP 사용자 의견",
+                   "text": message}
+        if email:
+            payload["reply_to"] = email
+        delivery_key = sha256((session["owner"] + ":" + message).encode()).hexdigest()
+        try:
+            response = requests.post(
+                "https://api.resend.com/emails", json=payload, timeout=10,
+                headers={"Authorization": "Bearer " + api_key, "Idempotency-Key": delivery_key},
+            )
+            response.raise_for_status()
+            if not response.json().get("id"):
+                raise ValueError("메일 ID가 없습니다.")
+        except (requests.RequestException, ValueError, AttributeError):
+            return jsonify(error="의견을 보내지 못했어요. 잠시 후 다시 시도해 주세요."), 502
+        session["feedback_sent_at"] = now
+        return jsonify(ok=True)
+
+    @app.post("/api/presence")
+    def presence():
+        if not app.config.get("SUPABASE_URL") or not app.config.get("SUPABASE_SECRET_KEY"):
+            return jsonify(error="접속 통계를 불러올 수 없어요."), 503
+        data = request.get_json(silent=True)
+        visitor = data.get("visitor") if isinstance(data, dict) else None
+        if not isinstance(visitor, str) or not re.fullmatch(r"[0-9a-f]{32}", visitor):
+            raise ValueError("방문 식별자를 확인해 주세요.")
+        cloud = CloudStore(app.config["SUPABASE_URL"], app.config["SUPABASE_SECRET_KEY"], "site_presence")
+        now = datetime.now(timezone.utc)
+        cloud.save_workspace(visitor, "presence-v1", {"seen": now.isoformat()})
+        query = {"signature": "eq.presence-v1", "select": "feature", "limit": 1}
+        total = cloud.request("HEAD", "learning_workspaces", query, count=True)
+        cutoff = (now - timedelta(minutes=2)).isoformat()
+        online = cloud.request("HEAD", "learning_workspaces", {**query, "state->>seen": "gte." + cutoff}, count=True)
+        return jsonify(total=total, online=online)
 
     @app.get("/api/session")
     def identity():

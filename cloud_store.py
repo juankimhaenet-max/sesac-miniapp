@@ -21,17 +21,21 @@ class CloudStore:
         if not key.startswith("sb_secret_"):
             self.headers["Authorization"] = "Bearer " + key
 
-    def request(self, method, table, params=None, row=None, *, ignore_duplicates=False):
+    def request(self, method, table, params=None, row=None, *, ignore_duplicates=False, count=False):
         params = dict(params or {})
         if method != "POST":
             params["owner_id"] = "eq." + self.owner
         if row is not None:
             row = {**row, "owner_id": self.owner}
+        prefer = "resolution=ignore-duplicates" if ignore_duplicates else "resolution=merge-duplicates"
+        prefer += ",count=exact" if count else ",return=minimal"
         try:
             result = requests.request(method, self.url + table, params=params, json=row,
-                                      headers={**self.headers, "Prefer": ("resolution=ignore-duplicates,return=minimal" if ignore_duplicates else "resolution=merge-duplicates,return=minimal")},
+                                      headers={**self.headers, "Prefer": prefer},
                                       timeout=15)
             result.raise_for_status()
+            if count:
+                return int(result.headers.get("Content-Range", "").rsplit("/", 1)[-1])
             return result.json() if result.content else []
         except (requests.RequestException, ValueError):
             # 원본 오류에는 요청 헤더나 응답 내용이 포함될 수 있으므로 노출하지 않습니다.

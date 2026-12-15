@@ -19,9 +19,6 @@ const selectedHistory=new Set();
 let current = 'python', csrf = '', workspace = null, examples = {}, history = [], busy = false, generation = 0;
 function notice(message='', error=false){
   $('notice').textContent=message;$('notice').classList.toggle('error',error);
-  const state=error?'error':busy||featureLoading?'busy':message.includes('저장')?'saved':'ready';
-  $('motion-state').dataset.state=state;
-  $('motion-state').querySelector('.island-label').textContent=error?'다시 확인해 주세요':featureLoading?'학습 준비 중':busy?'생각을 정리하는 중':state==='saved'?'기록에 담았어요':'학습 준비';
 }
 function updateNavLens(){
   const active=document.querySelector('.nav-items button.active');
@@ -151,6 +148,9 @@ function renderResources(){
     tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;
     $('resource-'+name).hidden=!selected;
   }
+  for(const shortcut of document.querySelectorAll('[data-resource-shortcut]')){
+    shortcut.setAttribute('aria-pressed',String($('app').classList.contains('resources-open') && shortcut.dataset.resourceShortcut===view));
+  }
   $('filter').placeholder=view==='history'?'저장한 질문에서 찾기':'필수 예시에서 찾기';
   $('resource-context').textContent=view==='history'?names[current]+'에서 저장한 질문을 다시 열어 보세요.':names[current]+'의 필수 예시를 골라 바로 질문하세요.';
 
@@ -237,7 +237,18 @@ async function ask(follow){
   catch(error){if(token===generation)notice(error.message,true);}
   finally{$('notice').classList.remove('loading');setBusy(false);$('question').focus();}
 }
-function setResources(open){$('app').classList.toggle('resources-open',open);$('expand-resources').setAttribute('aria-expanded',String(open));$('expand-resources').title=open?'필수 예시와 기록 접기':'필수 예시와 기록 펼치기';}
+function setResources(open){$('app').classList.toggle('resources-open',open);$('expand-resources').setAttribute('aria-expanded',String(open));$('expand-resources').setAttribute('aria-label',open?'닫기 (Esc)':'필수 예시와 학습 기록 펼치기');$('expand-resources').title=open?'필수 예시와 기록 접기':'필수 예시와 기록 펼치기';
+  const view=resourceView||(history.length?'history':'examples');
+  for(const shortcut of document.querySelectorAll('[data-resource-shortcut]')){
+    shortcut.setAttribute('aria-pressed',String(open && shortcut.dataset.resourceShortcut===view));
+  }
+}
+for(const shortcut of document.querySelectorAll('[data-resource-shortcut]')){
+  shortcut.onclick=()=>{
+    switchResourceView(shortcut.dataset.resourceShortcut);
+    setResources(true);
+  };
+}
 $('expand-resources').onclick=()=>setResources(!$('app').classList.contains('resources-open'));
 document.addEventListener('keydown',event=>{
   if(event.key!=='Escape'||event.repeat||event.isComposing||event.defaultPrevented||
@@ -685,11 +696,14 @@ for(const surface of glassSurfaces){
 }
 
 // 사이드바 경계 바깥까지 별빛이 번지도록 작은 캔버스를 화면 위에 둡니다.
-for(const button of document.querySelectorAll('#navigation .nav-items button,#logout')){
+for(const button of document.querySelectorAll('#navigation .nav-items button,#logout,#feedback-send')){
   const icon=button.querySelector('.nav-icon');
   const sky=document.createElement('canvas');
   const inward=button.id==='logout';
+  const effectDialog=button.closest('#feedback-dialog');
+  const effectLayer=effectDialog?.querySelector('.feedback-effects');
   sky.className=inward?'nav-galaxy inward':'nav-galaxy';
+  if(effectDialog)sky.classList.add('feedback-galaxy');
   sky.setAttribute('aria-hidden','true');
   sky.width=384;sky.height=320;
   const ctx=sky.getContext('2d');
@@ -747,9 +761,13 @@ for(const button of document.querySelectorAll('#navigation .nav-items button,#lo
   }
   let frame,start,fade,hover=false;
   function draw(now){
+    if(button.disabled){update();return;}
     const t=(now-start)/1000;
     const r=icon.getBoundingClientRect();
-    sky.style.transform='translate3d('+(r.left+r.width/2-78)+'px,'+(r.top+r.height/2-80)+'px,0)';
+    const origin=effectLayer?.getBoundingClientRect();
+    const x=r.left+r.width/2-78-(origin?.left??0);
+    const y=r.top+r.height/2-80-(origin?.top??0);
+    sky.style.transform='translate3d('+x+'px,'+y+'px,0)';
     ctx.clearRect(-78,-80,192,160);
     ctx.save();
     if(inward)drawInflow(t,r);
@@ -776,8 +794,8 @@ for(const button of document.querySelectorAll('#navigation .nav-items button,#lo
   }
   function update(){
     clearTimeout(fade);cancelAnimationFrame(frame);
-    if(hover||button.matches(':focus-visible')){
-      document.body.append(sky);start=performance.now();draw(start);
+    if(!button.disabled && (!effectDialog || effectDialog.open) && (hover || button.matches(':focus-visible'))){
+      (effectLayer || document.body).append(sky);start=performance.now();draw(start);
       sky.classList.add('lit');
     }else{
       sky.classList.remove('lit');fade=setTimeout(()=>sky.remove(),300);
@@ -787,6 +805,7 @@ for(const button of document.querySelectorAll('#navigation .nav-items button,#lo
   button.addEventListener('pointerleave',()=>{hover=false;update();});
   button.addEventListener('focus',update);
   button.addEventListener('blur',update);
+  effectDialog?.addEventListener('close',()=>{hover=false;update();});
 }
 
 // 포인터 끝의 빛: 위치만 동기화하며 클릭·선택·기본 커서에는 개입하지 않습니다.
@@ -1361,3 +1380,97 @@ async function startQuiz(scheduled=false){
   }
   play(round.questions.map((_,i)=>i));
 }
+
+// Keep a single anonymous visitor ID for this browser.
+function presenceVisitor(){
+  const createId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+  try{
+    let visitor = localStorage.getItem('instep-visitor');
+    if(!visitor){
+      visitor = createId();
+      localStorage.setItem('instep-visitor', visitor);
+    }
+    return visitor;
+  }catch{
+    return createId();
+  }
+}
+const visitorId = presenceVisitor();
+let presencePending = false;
+async function refreshPresence(){
+  if(document.hidden || presencePending)return;
+  presencePending = true;
+  try{
+    const response = await fetch('/api/presence', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({visitor:visitorId})
+    });
+    if(!response.ok)return;
+    const {total, online} = await response.json();
+    $('presence-total').textContent = total.toLocaleString('ko-KR') + '명';
+    $('presence-online').textContent = online.toLocaleString('ko-KR') + '명';
+    $('presence-count').hidden = false;
+  }catch{
+    // The counter is optional to the learning flow.
+  }finally{
+    presencePending = false;
+  }
+}
+refreshPresence();
+setInterval(refreshPresence, 60000);
+document.addEventListener('visibilitychange', refreshPresence);
+
+const feedbackDialog = $('feedback-dialog');
+const feedbackForm = $('feedback-form');
+const feedbackMessage = $('feedback-message');
+const feedbackStatus = $('feedback-status');
+const feedbackSend = $('feedback-send');
+const feedbackCoin = $('feedback-coin');
+const feedbackBank = $('feedback-bank');
+feedbackCoin.onclick = () => {
+  feedbackBank.hidden = !feedbackBank.hidden;
+  feedbackCoin.setAttribute('aria-expanded', String(!feedbackBank.hidden));
+};
+feedbackDialog.addEventListener('close', () => {
+  feedbackBank.hidden = true;
+  feedbackCoin.setAttribute('aria-expanded', 'false');
+});
+$('feedback-open').onclick = () => {
+  feedbackForm.hidden = $('app').hidden;
+  feedbackStatus.textContent = feedbackForm.hidden ? '의견을 보내려면 Google 계정으로 로그인해 주세요.' : '';
+  positionFeedbackDialog();
+  feedbackDialog.showModal();
+};
+function positionFeedbackDialog(){
+  const button = $('feedback-open').getBoundingClientRect();
+  feedbackDialog.style.setProperty('--feedback-top', (button.bottom + 5) + 'px');
+}
+window.addEventListener('resize', () => {
+  if(feedbackDialog.open)positionFeedbackDialog();
+});
+new ResizeObserver(() => {
+  if(feedbackDialog.open)positionFeedbackDialog();
+}).observe(document.querySelector('.site-corner'));
+feedbackForm.onsubmit = async event => {
+  event.preventDefault();
+  const message = feedbackMessage.value.trim();
+  if(!message){
+    feedbackStatus.textContent = '의견을 입력해 주세요.';
+    return;
+  }
+  feedbackSend.disabled = true;
+  feedbackMessage.readOnly = true;
+  feedbackStatus.textContent = '보내는 중…';
+  try{
+    await api('/api/feedback', {message});
+    feedbackMessage.value = '';
+    feedbackForm.hidden = true;
+    feedbackStatus.textContent = '의견을 보냈어요. 감사합니다.';
+  }catch(error){
+    feedbackStatus.textContent = error.message;
+  }finally{
+    feedbackSend.disabled = false;
+    feedbackMessage.readOnly = false;
+  }
+};
