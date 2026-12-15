@@ -346,3 +346,5 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-15 | 질문 임시보관과 한 줄 요약 | web/app.js, web/app.css, web_server.py, test_web.py | 탭 내 과목별 질문 초안 유지와 Solar 해설 요약 및 원문 전환 추가 |
 | 2026-12-16 | 한 줄 요약을 다이어그램으로 변경 | web/app.js, web/app.css, web_server.py, test_web.py | 해설별 흐름도와 개념도 생성 및 원문 전환 |
 | 2026-12-16 | 다이어그램 가독성 개선 | web/app.js, web/app.css, web_server.py | 원문 위에서 펼치고 접기, 단계 번호와 짧은 설명 및 단어 단위 줄바꿈 적용 |
+| 2026-12-16 | 대시보드 진입 전환 개선 | web/app.css, web/app.js | 스플래시 배경 경계를 제거하고 기록 로딩 완료 시 부드럽게 전환 |
+| 2026-12-16 | 의견 보내기 팝업 닫기 | web/app.js | 팝업 바깥을 클릭하면 닫히도록 변경 |

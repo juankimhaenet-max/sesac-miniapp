@@ -951,6 +951,8 @@ let dashboardPage=0, topic='all', dashboardRequest=0;
 function toggleDashboard(open){
   closeQuiz();
   dashboardRequest++;
+  $('dashboard-splash')?.remove();
+  $('dashboard').setAttribute('aria-busy',String(open));
   $('dashboard').hidden=!open;
   $('app').classList.toggle('dashboard-open',open);
   $('dashboard-open').setAttribute('aria-pressed',String(open));
@@ -962,7 +964,6 @@ function toggleDashboard(open){
     $('dashboard').append(splash);
     loadDashboard(0);
   }else{
-    $('dashboard-splash')?.remove();
     resizeQuestion();
   }
 }
@@ -1240,7 +1241,13 @@ async function loadDashboard(page){
     retry.onclick=()=>loadDashboard(page);
     status.append(retry);
   }finally{
-    if(id===dashboardRequest)$('dashboard-splash')?.remove();
+    const splash=$('dashboard-splash');
+    if(id===dashboardRequest && splash && !splash.classList.contains('leaving')){
+      $('dashboard').setAttribute('aria-busy','false');
+      splash.classList.add('leaving');
+      Promise.allSettled(splash.getAnimations().map(animation=>animation.finished))
+        .then(()=>splash.remove());
+    }
   }
 }
 $('dashboard-open').onclick=()=>toggleDashboard($('dashboard').hidden);
@@ -1508,6 +1515,12 @@ feedbackCoin.onclick = () => {
   feedbackBank.hidden = !feedbackBank.hidden;
   feedbackCoin.setAttribute('aria-expanded', String(!feedbackBank.hidden));
 };
+feedbackDialog.addEventListener('click', event => {
+  if(event.target !== feedbackDialog) return;
+  const box = feedbackDialog.getBoundingClientRect();
+  const {clientX:x, clientY:y} = event;
+  if(x < box.left || x > box.right || y < box.top || y > box.bottom) feedbackDialog.close();
+});
 feedbackDialog.addEventListener('close', () => {
   feedbackBank.hidden = true;
   feedbackCoin.setAttribute('aria-expanded', 'false');

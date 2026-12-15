@@ -419,7 +419,11 @@ body.oauth-complete{display:grid;place-items:center;min-height:100dvh}.oauth-com
 #app.dashboard-open main,#app.dashboard-open #resources{display:none}
 #dashboard:not([hidden]){grid-column:2/-1;display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-width:0;min-height:0;padding:8px 10px}
 #dashboard{position:relative}
-#dashboard-splash{position:absolute;inset:0;z-index:10;background:#111;min-height:0}
+#dashboard-splash{position:absolute;inset:0;z-index:10;min-height:0;pointer-events:none;mix-blend-mode:lighten;transition:opacity .16s ease-out}
+#dashboard-splash img{mask-image:linear-gradient(transparent,#000 5% 96%,transparent),linear-gradient(90deg,transparent,#000 6% 94%,transparent);mask-composite:intersect}
+#dashboard-splash.leaving{opacity:0}
+#dashboard[aria-busy=true] :is(.dash-head,#dash-grid){visibility:hidden;opacity:0}
+#dashboard[aria-busy=false] :is(.dash-head,#dash-grid){transition:opacity .2s ease-out}
 .dash-head,#dash-tabs,.dash-pages{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .dash-head{gap:16px}
 .dash-head h1{margin:0;font-size:clamp(18px,1.65vw,26px);letter-spacing:-.04em}
