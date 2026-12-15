@@ -195,10 +195,26 @@ class WebTests(unittest.TestCase):
             self.assertTrue(self.ask(feature='command',text='git add .').json['cached'])
             self.login('bob');self.ask(feature='command',text='git add .')
         self.assertEqual(owners,['alice','bob']);self.assertIsNone(storage.get())
+    def test_new_python_topic_is_saved_as_own_record(self):
+        self.login()
+        saved = {"source": "print(1)", "history": []}
+        with patch("web_server.chat", return_value={"choices": [{"message": {"content": "NEW"}}]}), patch(
+            "web_server.store.load_workspace", return_value=saved
+        ), patch("web_server.store.forget_workspace"), patch("web_server.store.get_answer", return_value=None), patch.dict(
+            FEATURES, {"python": lambda text: "딕셔너리 해설"}
+        ), patch("web_server.store.save_answer") as record, patch("web_server.store.save_workspace"), patch(
+            "web_server.store.saved_inputs", return_value=["딕셔너리"]
+        ), patch("cloud_store.CloudStore.load_workspace", return_value=None):
+            result = self.ask(feature="python", text="딕셔너리", follow=True)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(record.call_args.args[1], ("딕셔너리",))
+        self.assertEqual(result.json["workspace"]["source"], "딕셔너리")
+        self.assertEqual(len(result.json["workspace"]["history"]), 1)
+
     def test_follow_uses_server_history(self):
         self.login()
         saved={'source':'print(1)','history':[{'role':'assistant','content':'first'}]}
-        with patch('cloud_store.CloudStore.load_workspace',return_value='hard') as reaction,patch('web_server.store.load_workspace',return_value=saved),patch('web_server.store.get_answer',return_value='follow') as cached,patch('web_server.store.save_workspace'),patch('web_server.store.saved_inputs',return_value=[]):
+        with patch('web_server.starts_new_python_topic',return_value=False),patch('cloud_store.CloudStore.load_workspace',return_value='hard') as reaction,patch('web_server.store.load_workspace',return_value=saved),patch('web_server.store.get_answer',return_value='follow') as cached,patch('web_server.store.save_workspace'),patch('web_server.store.saved_inputs',return_value=[]):
             result=self.ask(feature='python',text='왜?',follow=True,source='malicious',history=[])
             self.assertEqual(cached.call_args.args[1],('print(1)',saved['history'],'왜?'))
             self.assertEqual(len(result.json['workspace']['history']),3)
