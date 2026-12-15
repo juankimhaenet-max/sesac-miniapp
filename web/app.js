@@ -525,6 +525,7 @@ $('schedule-copy').onclick = async () => {
   }
 };
 
+const museLabels = {disconnected:'연결 전', pending:'인증 대기 중', connected:'연결됨'};
 async function updateMuseConnection(action){
   museButtons.forEach(button=>button.disabled=true);
   $('muse-status').textContent='확인 중…';
@@ -534,9 +535,7 @@ async function updateMuseConnection(action){
     if(!museDialog.open)return;
     const connected=data.status==='connected';
     museDialog.dataset.state=data.status;
-    $('muse-state').textContent={
-      disconnected:'연결 전',pending:'인증 대기 중',connected:'연결됨'
-    }[data.status];
+    $('muse-state').textContent=museLabels[data.status];
     $('muse-ready').hidden=!connected;
     if(connected)showSchedule(data.schedule);
     $('muse-setup').hidden=false;
@@ -559,7 +558,7 @@ async function updateMuseConnection(action){
     $('muse-issue').disabled=!museIsPublic;
   }
 }
-$('account-indicator').onclick=()=>{
+$('muse-open').onclick=()=>{
   $('muse-ready').hidden=true;
   $('muse-setup').hidden=true;
   $('muse-disconnect').hidden=true;
@@ -578,6 +577,26 @@ $('muse-disconnect').onclick=()=>{
   if(confirm('연결을 해제하면 뮤즈에서 예약 퀴즈를 가져올 수 없어요. 해제할까요?'))updateMuseConnection('disconnect');
 };
 
+function renderAccount(data){
+  const name = data.account_name?.trim() || '';
+  const email = data.account_email?.trim() || '';
+  const label = email || name || 'Google 계정';
+  const initial = Array.from(name || label)[0].toUpperCase();
+  $('account-email').textContent = label;
+  $('logout').setAttribute('aria-label', '계정 관리 · ' + label);
+  $('profile-name').textContent = name || 'Google 계정';
+  $('profile-email').textContent = email;
+  $('account-letter').textContent = initial;
+  $('profile-letter').textContent = initial;
+  if(data.account_picture){
+    for(const picture of [$('account-picture'), $('profile-photo')]){
+      picture.onload = () => { picture.hidden = false; };
+      picture.onerror = () => { picture.hidden = true; };
+      picture.src = data.account_picture;
+    }
+  }
+}
+
 const accountDialog=$('account-dialog');
 let accountPopup=null,accountPoll=null,accountPending=false;
 function finishAccountPopup(message=''){
@@ -585,7 +604,37 @@ function finishAccountPopup(message=''){
   $('account-switch').disabled=false;$('confirm-logout').disabled=false;
   $('account-status').textContent=message;
 }
-$('logout').onclick=()=>{if(busy)return;$('account-status').textContent='';accountDialog.showModal();};
+$('logout').onclick=()=>{
+  if(busy)return;
+  if(!accountPending)$('account-status').textContent='';
+  positionAccountDialog();
+  accountDialog.showModal();
+  refreshProfileMuse();
+};
+let profileRequest = 0;
+async function refreshProfileMuse(){
+  const request = ++profileRequest;
+  const badge = $('profile-muse');
+  badge.dataset.state = 'loading';
+  badge.textContent = 'Muse 연결 확인 중…';
+  try{
+    const {status} = await api('/api/muse/connection');
+    if(request !== profileRequest || !accountDialog.open)return;
+    badge.dataset.state = status;
+    badge.textContent = 'Muse ' + (museLabels[status] || '확인 실패');
+  }catch{
+    if(request === profileRequest)badge.textContent = 'Muse 연결 확인 실패';
+  }
+}
+function positionAccountDialog(){
+  const icon = $('logout').querySelector('.nav-icon').getBoundingClientRect();
+  const bottom = Math.max(12, Math.min(innerHeight - icon.bottom, innerHeight - 340));
+  accountDialog.style.setProperty('--account-left', (icon.right + 8) + 'px');
+  accountDialog.style.setProperty('--account-bottom', bottom + 'px');
+}
+window.addEventListener('resize', () => {
+  if(accountDialog.open)positionAccountDialog();
+});
 $('account-cancel').onclick=()=>accountDialog.close();
 accountDialog.addEventListener('click',event=>{if(event.target===accountDialog){const r=accountDialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)accountDialog.close();}});
 $('account-switch').onclick=async()=>{
@@ -615,7 +664,7 @@ $('confirm-logout').onclick=async()=>{
   try{await api('/auth/logout',{});workspace=null;history=[];examples={};$('conversation').replaceChildren();$('history').replaceChildren();setQuestion('');location.assign('/');}
   catch(error){$('account-status').textContent=error.message;$('confirm-logout').disabled=false;}
 };
-(async()=>{try{const data=await api('/api/session');csrf=data.csrf;if(!data.authenticated){showLogin(data.configured);if(new URLSearchParams(location.search).has('login'))$('login-status').textContent='로그인을 마치지 못했어요. Google로 로그인을 다시 눌러 주세요.';return;}const account=data.account_email||data.account_name||'Google 계정';$('account-letter').textContent=(data.account_name||data.account_email||'G').trim().charAt(0).toUpperCase();$('account-email').textContent=account;$('account-indicator').title=account;const picture=$('account-picture');if(data.account_picture){picture.onload=()=>{picture.hidden=false};picture.onerror=()=>{picture.hidden=true};picture.src=data.account_picture;}$('login').hidden=true;$('app').hidden=false;await selectFeature('python');}catch{$('login').hidden=false;$('login-status').textContent='서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.';}})();
+(async()=>{try{const data=await api('/api/session');csrf=data.csrf;if(!data.authenticated){showLogin(data.configured);if(new URLSearchParams(location.search).has('login'))$('login-status').textContent='로그인을 마치지 못했어요. Google로 로그인을 다시 눌러 주세요.';return;}renderAccount(data);$('login').hidden=true;$('app').hidden=false;await selectFeature('python');}catch{$('login').hidden=false;$('login-status').textContent='서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.';}})();
 
 // 유리 표면의 반사광만 포인터를 따라 움직입니다. 텍스트·레이아웃은 움직이지 않습니다.
 const glassSurfaces=document.querySelectorAll('#navigation,#resources,#composer,.google');
