@@ -14,6 +14,29 @@ class WebTests(unittest.TestCase):
         with self.client.session_transaction() as s:s.update(owner=owner,csrf='csrf')
     def ask(self,**body):
         return self.client.post('/api/ask',json=body,headers={'X-CSRF-Token':'csrf'})
+    @patch("web_server.requests.get")
+    def test_sidebar_weather(self, get):
+        url = "/api/sidebar-weather"
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.login()
+        self.app.config["VERCEL"] = True
+        self.assertIsNone(self.client.get(url).json["effect"])
+        get.assert_not_called()
+        headers = {"X-Vercel-IP-Latitude": "37.51", "X-Vercel-IP-Longitude": "127.02"}
+        for rain, showers, snow, cover, expected in [
+            (0, 0, 0, 79, None), (0, 0, 0, 80, "cloud"), (1, 0, 0, 95, "rain"),
+            (0, 1, 0, 90, "rain"), (1, 0, 1, 100, "snow"),
+        ]:
+            get.return_value.json.return_value = {"current": dict(
+                rain=rain, showers=showers, snowfall=snow, cloud_cover=cover)}
+            self.assertEqual(self.client.get(url, headers=headers).json["effect"], expected)
+            self.assertEqual(get.call_args.kwargs["params"]["latitude"], 37.5)
+        self.app.config["VERCEL"] = False
+        get.reset_mock()
+        get.return_value.text = "37.51,127.02"
+        self.assertEqual(self.client.get(url).json["effect"], "snow")
+        self.assertEqual(get.call_args_list[0].args[0], "https://ipinfo.io/loc")
+
     def test_feedback_reuses_delivery_key_on_retry(self):
         import requests
 

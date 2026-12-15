@@ -701,7 +701,7 @@ $('confirm-logout').onclick=async()=>{
   try{await api('/auth/logout',{});workspace=null;history=[];examples={};$('conversation').replaceChildren();$('history').replaceChildren();setQuestion('');location.assign('/');}
   catch(error){$('account-status').textContent=error.message;$('confirm-logout').disabled=false;}
 };
-(async()=>{try{const data=await api('/api/session');csrf=data.csrf;if(!data.authenticated){showLogin(data.configured);if(new URLSearchParams(location.search).has('login'))$('login-status').textContent='로그인을 마치지 못했어요. Google로 로그인을 다시 눌러 주세요.';return;}renderAccount(data);$('login').hidden=true;$('app').hidden=false;await selectFeature('python');}catch{$('login').hidden=false;$('login-status').textContent='서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.';}})();
+(async()=>{try{const data=await api('/api/session');csrf=data.csrf;if(!data.authenticated){showLogin(data.configured);if(new URLSearchParams(location.search).has('login'))$('login-status').textContent='로그인을 마치지 못했어요. Google로 로그인을 다시 눌러 주세요.';return;}renderAccount(data);startSidebarWeather();$('login').hidden=true;$('app').hidden=false;await selectFeature('python');}catch{$('login').hidden=false;$('login-status').textContent='서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.';}})();
 
 // 유리 표면의 반사광만 포인터를 따라 움직입니다. 텍스트·레이아웃은 움직이지 않습니다.
 const glassSurfaces=document.querySelectorAll('#navigation,#resources,#composer,.google');
@@ -1501,3 +1501,53 @@ feedbackForm.onsubmit = async event => {
     feedbackMessage.readOnly = false;
   }
 };
+
+function renderSidebarWeather(effect){
+  const nav = $('navigation');
+  const old = nav.querySelector('.sidebar-weather');
+  if(old?.dataset.effect === effect) return;
+  old?.remove();
+  const count = {rain: 42, cloud: 6, snow: 34}[effect];
+  if(!count) return;
+  const layer = document.createElement('div');
+  layer.className = 'sidebar-weather';
+  layer.dataset.effect = effect;
+  layer.setAttribute('aria-hidden', 'true');
+  for(let i=0; i<count; i++){
+    const particle = document.createElement('i');
+    const depth = Math.random();
+    if(effect==='cloud'){
+      particle.style.top = (4+i*17+Math.random()*10)+'%';
+      particle.style.left = (i%2 ? 82 : 18)+'%';
+      particle.style.width = (120+depth*68)+'px';
+      particle.style.animationDuration = (4+Math.random()*3)+'s';
+      particle.style.animationDelay = -Math.random()*14+'s';
+      layer.append(particle);
+      continue;
+    }
+    particle.style.left = Math.random()*110 + '%';
+    particle.style.opacity = .35 + depth*.65;
+    particle.style.setProperty('--size', (.5 + depth*.65).toFixed(2));
+    particle.style.animationDuration = (effect==='snow' ? 16-depth*9 :
+      1.2*(1.5-depth*.75)) + 's';
+    particle.style.setProperty('--offset', -Math.random()*20 + 's');
+    particle.style.animationDelay = 'var(--offset)';
+    layer.append(particle);
+  }
+  nav.prepend(layer);
+}
+
+function startSidebarWeather(){
+  let nextUpdate = 0;
+  async function refresh(){
+    if(document.hidden || Date.now()<nextUpdate) return;
+    nextUpdate = Date.now()+900000;
+    try {
+      const {effect} = await api('/api/sidebar-weather');
+      renderSidebarWeather(effect);
+    } catch { renderSidebarWeather(null); }
+  }
+  refresh();
+  setInterval(refresh, 900000);
+  document.addEventListener('visibilitychange', refresh);
+}

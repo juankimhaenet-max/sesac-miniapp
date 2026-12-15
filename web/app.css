@@ -835,3 +835,73 @@ nav #quiz-open .quiz-wordmark{width:36px;height:22px;overflow:visible;fill:curre
 #feedback-coin > span{display:grid;place-items:center;width:100%;height:100%}
 
 #dashboard:not([hidden]){padding-block-start:56px}
+
+#navigation{position:relative;isolation:isolate}
+.sidebar-weather{
+  position:absolute;inset:0;overflow:hidden;border-radius:inherit;
+  pointer-events:none;opacity:.5;z-index:-1;container-type:size;
+}
+.sidebar-weather i{
+  position:absolute;top:-36px;width:5px;height:8px;
+  border-radius:50% 50% 48% 48% / 65% 65% 35% 35%;
+  background:
+    radial-gradient(ellipse 24% 20% at 32% 33%,white 25%,transparent 100%),
+    radial-gradient(ellipse at 44% 42%,#b4dbff14 26%,#dcedff88 64%,white 85%);
+  box-shadow:inset 0 -1px 1px #fff,0 1px 2px #0006;
+  animation:sidebar-rain linear infinite;
+}
+.sidebar-weather i::before{
+  content:"";position:absolute;bottom:90%;left:40%;width:1px;height:12px;
+  background:linear-gradient(transparent,#dceeff77);
+}
+.sidebar-weather[data-effect=snow] i{
+  width:15px;height:15px;background:none;box-shadow:none;
+  animation-name:sidebar-snow;
+}
+.sidebar-weather[data-effect=snow] i::before{
+  content:"❄";inset:0;width:auto;height:auto;background:none;
+  font:normal 15px/1 "Segoe UI Symbol",sans-serif;color:#eef6ff;
+  text-align:center;text-shadow:0 0 4px #daeeff66;
+}
+@keyframes sidebar-rain{
+  from{transform:translateX(18px) rotate(3deg) scale(var(--size))}
+  to{transform:translate(-34px,calc(100cqh + 40px)) rotate(3deg) scale(var(--size))}
+}
+@keyframes sidebar-snow{
+  from{transform:translate(0,0) scale(var(--size))}
+  25%{transform:translate(-13px,calc(25cqh + 10px)) scale(var(--size))}
+  50%{transform:translate(2px,calc(50cqh + 20px)) scale(var(--size))}
+  75%{transform:translate(-9px,calc(75cqh + 30px)) scale(var(--size))}
+  to{transform:translate(5px,calc(100cqh + 40px)) scale(var(--size))}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .sidebar-weather i{animation-name:sidebar-rain!important;animation-duration:10s!important;animation-iteration-count:infinite!important;animation-delay:var(--offset)!important;animation-play-state:paused!important}
+  .sidebar-weather[data-effect=snow] i{animation-name:sidebar-snow!important}
+}
+
+.sidebar-weather[data-effect=cloud]{
+  mask-image:linear-gradient(90deg,#000, #0005 38%, #0004 60%, #000);
+}
+.sidebar-weather[data-effect=cloud] i{
+  aspect-ratio:2.15;height:auto;translate:-50% -50%;
+  background:
+    radial-gradient(ellipse 32% 53% at 41% 54%,#999faaba 10%,transparent),
+    radial-gradient(ellipse 26% 38% at 70% 49%,#808692ad,transparent),
+    radial-gradient(ellipse 25% 37% at 23% 67%,#858a97be,transparent),
+    radial-gradient(ellipse 53% 28% at 52% 72%,#626673bf,transparent);
+  border-radius:0;box-shadow:none;filter:blur(3px);
+  animation:sidebar-cloud ease-in-out infinite alternate;
+}
+.sidebar-weather[data-effect=cloud] i::before{content:none}
+.sidebar-weather[data-effect=cloud] i:nth-child(even){
+  scale:-1 1;
+}
+@keyframes sidebar-cloud{
+  from{transform:translate(-42px,8px) scale(.92)}
+  45%{transform:translate(3px,-10px) scale(1.12) rotate(-5deg)}
+  to{transform:translate(49px,3px) scale(1.03) rotate(4deg)}
+}
+@media(prefers-reduced-motion:reduce){
+  .sidebar-weather[data-effect=cloud] i{animation:none!important}
+}

@@ -163,6 +163,42 @@ def create_app(config=None):
         online = cloud.request("HEAD", "learning_workspaces", {**query, "state->>seen": "gte." + cutoff}, count=True)
         return jsonify(total=total, online=online)
 
+    @app.get("/api/sidebar-weather")
+    @protected
+    def sidebar_weather():
+        try:
+            latitude = request.headers.get("X-Vercel-IP-Latitude")
+            longitude = request.headers.get("X-Vercel-IP-Longitude")
+            # Only a local browser shares the development server's public IP.
+            if (not latitude and not longitude and not app.config.get("VERCEL")
+                    and request.remote_addr in ("127.0.0.1", "::1")
+                    and request.host.split(":")[0] in ("localhost", "127.0.0.1")
+                    and "X-Forwarded-For" not in request.headers):
+                location = requests.get("https://ipinfo.io/loc", timeout=3)
+                location.raise_for_status()
+                latitude, longitude = location.text.strip().split(",")
+            lat, lon = float(latitude), float(longitude)
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                return jsonify(effect=None)
+            response = requests.get(
+                "https://api.open-meteo.com/v1/forecast",
+                params={"latitude": round(lat, 1), "longitude": round(lon, 1),
+                        "current": "rain,showers,snowfall,cloud_cover"},
+                timeout=3,
+            )
+            response.raise_for_status()
+            current = response.json()["current"]
+            effect = None
+            if current["snowfall"] > 0:
+                effect = "snow"
+            elif current["showers"] > 0 or current["rain"] > 0:
+                effect = "rain"
+            elif current["cloud_cover"] >= 80:
+                effect = "cloud"
+            return jsonify(effect=effect)
+        except (requests.RequestException, KeyError, TypeError, ValueError):
+            return jsonify(effect=None)
+
     @app.get("/api/session")
     def identity():
         session.setdefault("csrf", secrets.token_urlsafe(32))
