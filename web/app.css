@@ -518,3 +518,18 @@ nav #quiz-open .quiz-wordmark{width:36px;height:22px;overflow:visible;fill:curre
 .log-option strong{margin-left:auto;font-size:13px}
 @media(max-width:600px){#quiz-panel .log-row{grid-template-columns:auto 1fr;gap:4px 10px}.log-row span{grid-column:1/-1;grid-row:2}.log-row time{justify-self:end}}
 @media(max-height:720px){#navigation{overflow-y:auto;scrollbar-width:none;gap:6px}#navigation .nav-items{margin-top:8px;gap:4px}}
+
+#account-indicator{background:none;border:0;padding:0;text-align:left;cursor:pointer}
+#account-indicator:hover #account-initial{border-color:#ffffff85}
+.muse-fields label{display:block;margin:10px 0 4px;font-size:12px}
+.muse-fields input{width:100%;min-width:0;padding:8px}
+.muse-fields p,#muse-status{font-size:12px;line-height:1.55;color:#ccc}
+#muse-title small{font-size:.58em;color:#bdc9e0}
+
+.muse-steps{margin:0;padding-left:22px}
+.muse-steps li{padding:10px 0}
+.muse-steps p,.muse-note,#muse-local{font-size:12px;line-height:1.5;color:#b5b5be;margin:7px 0 0}
+.muse-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.muse-tools :is(button,a){padding:7px 9px;border:1px solid #ffffff27;border-radius:9px;background:#ffffff09;color:inherit;font-size:12px;text-decoration:none}
+.muse-tools :is(button,a):hover{background:#ffffff18}
+#muse-request{width:100%;margin-top:8px}

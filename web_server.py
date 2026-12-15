@@ -4,6 +4,7 @@ from functools import wraps
 from hashlib import sha256
 import hmac
 import quiz
+import re
 import os
 from pathlib import Path
 import secrets
@@ -97,6 +98,193 @@ def create_app(config=None):
                        csrf=session["csrf"], account_name=session.get("account_name", ""),
                        account_email=session.get("account_email", ""),
                        account_picture=session.get("account_picture", ""))
+
+    @app.get("/api/muse/connection")
+    @protected
+    def muse_status():
+        cloud = store.storage.get()
+        digest = cloud.load_workspace("muse_key", "v2")
+        verified = digest and cloud.load_workspace("muse_verified_" + digest, "v1")
+        return jsonify(status="connected" if verified else "pending" if digest else "disconnected")
+
+    @app.post("/api/muse/connection")
+    @protected
+    def muse_manage():
+        cloud = store.storage.get()
+        data = request.get_json(silent=True)
+        action = data.get("action") if isinstance(data, dict) else None
+        previous = cloud.load_workspace("muse_key", "v2")
+        if action not in ("issue", "disconnect"):
+            raise ValueError("연결 작업을 확인해 주세요.")
+        if action == "disconnect":
+            cloud.forget_workspace("muse_key")
+        else:
+            key = secrets.token_urlsafe(32)
+            cloud.save_workspace("muse_key", "v2", sha256(key.encode()).hexdigest())
+        if previous:
+            cloud.forget_workspace("muse_verified_" + previous)
+        if action == "disconnect":
+            return jsonify(status="disconnected")
+        return jsonify(status="pending", token=session["owner"] + "." + key)
+
+    def muse_credentials():
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        owner, _, key = token.partition(".")
+        if (not ready() or scheme.lower() != "bearer" or len(owner) != 64
+                or any(char not in "0123456789abcdef" for char in owner)
+                or len(key) != 43 or not key.isascii()):
+            return None, None
+        cloud = CloudStore(app.config["SUPABASE_URL"], app.config["SUPABASE_SECRET_KEY"], owner)
+        digest = sha256(key.encode()).hexdigest()
+        expected = cloud.load_workspace("muse_key", "v2")
+        if not expected or not hmac.compare_digest(expected, digest):
+            return None, None
+        return cloud, digest
+
+    def muse_required(handler):
+        @wraps(handler)
+        def checked(*args, **kwargs):
+            cloud, digest = muse_credentials()
+            if not cloud:
+                return jsonify(error="INSTEP 연결 키를 확인해 주세요."), 401
+            return handler(cloud, digest, *args, **kwargs)
+        return checked
+
+    @app.get("/api/muse/verify")
+    @muse_required
+    def muse_verify(cloud, digest):
+        cloud.save_workspace("muse_verified_" + digest, "v1", True)
+        return jsonify(connected=True, scope="quiz:prepare,quiz:read,quiz:answer")
+
+    def public_round(round_id, state):
+        return dict(round_id=round_id, questions=[
+            {k: q[k] for k in ("feature", "question", "code", "options") if k in q}
+            for q in state["questions"]
+        ])
+
+    @app.post("/api/muse/quiz")
+    @muse_required
+    def muse_prepare(cloud, digest):
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ValueError("퀴즈 설정을 확인해 주세요.")
+        subject, count, run_id = data.get("subject", "all"), data.get("count"), data.get("run_id")
+        if subject != "all":
+            feature(subject)
+        if type(count) is not int or not 1 <= count <= 5:
+            raise ValueError("문제 수는 1~5개로 정해 주세요.")
+        if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", run_id):
+            raise ValueError("예약 이름과 예정 날짜·시각으로 실행 ID를 만들어 주세요.")
+        round_id = sha256(run_id.encode()).hexdigest()
+        storage_key = "muse_quiz_" + round_id
+        state = cloud.load_workspace(storage_key, "v1")
+        created = state is None
+        if created:
+            misses = cloud.load_workspace("quiz_misses", "v1") or {}
+            try:
+                questions = quiz.create(cloud, misses, subject, count)
+            except ValueError:
+                return jsonify(error="문제를 검토하지 못했어요. 다른 과목이나 더 적은 문제 수로 시도해 주세요."), 422
+            except CloudStoreError:
+                raise
+            except Exception:
+                return jsonify(error="퀴즈를 준비하지 못했어요. 잠시 후 다시 시도해 주세요."), 502
+            if len(questions) != count:
+                return jsonify(error="검토를 통과한 문제가 부족해요. 학습 기록을 추가하거나 문제 수를 줄여 주세요."), 422
+            state = dict(questions=questions, subject=subject, count=count)
+            cloud.insert_workspace(storage_key, "v1", state)
+            state = cloud.load_workspace(storage_key, "v1")
+        if state["subject"] != subject or state["count"] != count:
+            return jsonify(error="같은 실행 ID에 다른 설정이 이미 저장되어 있어요."), 409
+        if created or not cloud.load_workspace("muse_latest_quiz", "v1"):
+            cloud.save_workspace("muse_latest_quiz", "v1", round_id)
+        return jsonify(public_round(round_id, state))
+
+    @app.get("/api/muse/quiz/latest")
+    @muse_required
+    def muse_latest(cloud, digest):
+        return read_latest_muse_quiz(cloud)
+
+    @app.get("/api/quiz/scheduled")
+    @protected
+    def scheduled_quiz():
+        return read_latest_muse_quiz(store.storage.get())
+
+    def read_latest_muse_quiz(cloud):
+        round_id = cloud.load_workspace("muse_latest_quiz", "v1")
+        state = round_id and cloud.load_workspace("muse_quiz_" + round_id, "v1")
+        if not state:
+            return jsonify(error="준비된 예약 퀴즈가 없어요."), 404
+        return jsonify(public_round(round_id, state))
+
+    def submit_muse_answer(cloud):
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ValueError("답안을 확인해 주세요.")
+        round_id, index, choice = data.get("round_id"), data.get("index"), data.get("choice")
+        if not isinstance(round_id, str) or not re.fullmatch(r"[0-9a-f]{64}", round_id):
+            raise ValueError("퀴즈 번호를 확인해 주세요.")
+        state = cloud.load_workspace("muse_quiz_" + round_id, "v1")
+        if not state:
+            return jsonify(error="퀴즈를 찾을 수 없어요."), 404
+        if (type(index) is not int or not 0 <= index < len(state["questions"])
+                or type(choice) is not int or not 0 <= choice < 4):
+            raise ValueError("문제와 보기 번호를 확인해 주세요.")
+        question = state["questions"][index]
+        key = "quizlog_muse_" + round_id + "_" + str(index)
+        existing = cloud.load_workspace(key, "v1")
+        if existing:
+            return {**question, "choice": existing["choice"]}
+        entry = quiz_log_entry(question, choice)
+        cloud.insert_workspace(key, "v1", entry)
+        saved = cloud.load_workspace(key, "v1")
+        update_quiz_misses(cloud, question, saved["choice"])
+        return {**question, "choice": saved["choice"]}
+
+    @app.post("/api/muse/quiz/answer")
+    @muse_required
+    def muse_answer(cloud, digest):
+        result = submit_muse_answer(cloud)
+        if not isinstance(result, dict):
+            return result
+        return jsonify({key: result[key] for key in ("choice", "correct", "reasons")})
+
+    @app.post("/api/quiz/scheduled/answer")
+    @protected
+    def scheduled_answer():
+        return submit_muse_answer(store.storage.get())
+
+    @app.get("/api/muse/openapi.json")
+    def muse_connector_schema():
+        def operation(name, summary, fields=None, instructions=None):
+            value = dict(operationId=name, summary=summary, security=[{"connectionKey": []}],
+                         responses={"200": {"description": "Success"}, "401": {"description": "Invalid connection key"}})
+            if instructions:
+                value["description"] = instructions
+            if fields:
+                value["requestBody"] = {"required": True, "content": {"application/json": {"schema": {
+                    "type": "object", "properties": fields, "required": list(fields)}}}}
+            return value
+
+        return jsonify({
+            "openapi": "3.0.3",
+            "info": {"title": "INSTEP Muse Beta", "version": "1.1.0"},
+            "servers": [{"url": app.config.get("APP_URL", "").rstrip("/")}],
+            "components": {"securitySchemes": {"connectionKey": {"type": "http", "scheme": "bearer"}}},
+            "paths": {
+                "/api/muse/verify": {"get": operation("verifyInstepConnection", "Verify the INSTEP account connection")},
+                "/api/muse/quiz": {"post": operation("prepareInstepQuiz", "Prepare a quiz for a scheduled occurrence", {
+                    "subject": {"type": "string", "enum": ["all", "python", "command", "task"]},
+                    "count": {"type": "integer", "minimum": 1, "maximum": 5},
+                    "run_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,100}$"}
+                }, "Use Muse recurring tasks for the user-selected timezone, time and days. Use the same scheduled occurrence ID on retries. Show the questions in Muse or direct the user to the latest scheduled quiz in INSTEP.")},
+                "/api/muse/quiz/latest": {"get": operation("getLatestInstepQuiz", "Read the latest prepared quiz without answer keys")},
+                "/api/muse/quiz/answer": {"post": operation("submitInstepQuizAnswer", "Grade and save the user's chosen option", {
+                    "round_id": {"type": "string"}, "index": {"type": "integer", "minimum": 0},
+                    "choice": {"type": "integer", "minimum": 0, "maximum": 3}
+                }, "Only submit the user's chosen answer. Use zero-based indices. The first answer is kept; retries return that choice and explanation.")}
+            }
+        })
 
     @app.get("/auth/login")
     def login():
@@ -250,18 +438,26 @@ def create_app(config=None):
                 or type(choice) is not int or not 0 <= choice < 4):
             raise ValueError("선택한 보기를 확인해 주세요.")
         q = active["questions"][index]
-        misses = cloud.load_workspace("quiz_misses", "v1") or {}
-        if choice == q["correct"]:
-            misses.pop(q["key"], None)
-        else:
-            misses[q["key"]] = q["question"]
-        cloud.save_workspace("quiz_misses", "v1", misses)
+        update_quiz_misses(cloud, q, choice)
         now = datetime.now(timezone.utc)
-        entry = {k:q[k] for k in ("feature", "question", "code", "options", "correct", "reasons") if k in q}
-        entry.update(choice=choice, answered=now.isoformat(),
-                     result="correct" if choice == q["correct"] else "wrong")
-        cloud.save_workspace("quizlog_" + now.strftime("%Y%m%d%H%M%S%f") + secrets.token_hex(6), "v1", entry)
+        cloud.save_workspace("quizlog_" + now.strftime("%Y%m%d%H%M%S%f") + secrets.token_hex(6),
+                             "v1", quiz_log_entry(q, choice, now))
         return jsonify(q)
+
+    def update_quiz_misses(cloud, question, choice):
+        misses = cloud.load_workspace("quiz_misses", "v1") or {}
+        if choice == question["correct"]:
+            misses.pop(question["key"], None)
+        else:
+            misses[question["key"]] = question["question"]
+        cloud.save_workspace("quiz_misses", "v1", misses)
+
+    def quiz_log_entry(question, choice, now=None):
+        fields = ("feature", "question", "code", "options", "correct", "reasons")
+        entry = {key: question[key] for key in fields if key in question}
+        entry.update(choice=choice, answered=(now or datetime.now(timezone.utc)).isoformat(),
+                     result="correct" if choice == question["correct"] else "wrong")
+        return entry
 
     @app.get("/api/quiz/history")
     @protected
@@ -271,7 +467,7 @@ def create_app(config=None):
         if not 0 <= page <= 100000 or result not in ("all", "correct", "wrong"):
             raise ValueError("퀴즈 기록 조건을 확인해 주세요.")
         query = {"feature": "like.quizlog_*", "signature": "eq.v1", "select": "state",
-                 "order": "feature.desc", "offset": page * 20, "limit": 21}
+                 "order": "state->>answered.desc,feature.desc", "offset": page * 20, "limit": 21}
         subject = request.args.get("feature", "all")
         if subject != "all":
             feature(subject)

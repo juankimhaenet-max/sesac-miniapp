@@ -417,6 +417,71 @@ field.addEventListener('keydown',event=>{
 });
 $('question').onkeydown=event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();$('composer').requestSubmit();}};
 $('paste').onclick=async()=>{try{const text=await navigator.clipboard.readText();if(!text.trim()){notice('클립보드가 비어 있어요. 코드를 복사해 주세요.',true);return;}if(text.length>12000){notice('붙여넣을 내용은 12,000자 이내로 줄여 주세요.',true);return;}setQuestion(text);await ask(false);}catch{notice('클립보드 권한을 확인하거나 입력창에 직접 붙여넣어 주세요.',true);$('question').focus();}};
+const museDialog=$('muse-dialog');
+const museIsPublic=location.protocol==='https:'&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+$('muse-local').hidden=museIsPublic;
+$('muse-request').value='이 주소의 API 명세로 INSTEP 커스텀 커넥터를 추가해 줘. 연결 키는 인증 정보 입력란에서 받을 수 있게 안내해 주고, 등록한 뒤 INSTEP 연결을 확인해 줘. 연결이 끝나면 내 시간대, 요일, 시각, 과목, 문제 수(1~5개)를 물어보고 뮤즈의 반복 작업을 설정해 줘. 예약 시간마다 INSTEP에서 퀴즈를 준비하고, 내가 답하면 답안을 INSTEP에 제출해 줘. '+new URL('/api/muse/openapi.json',location.origin).href;
+async function copyMuseField(id,message){
+  const field=$(id);
+  try{
+    await navigator.clipboard.writeText(field.value);
+    $('muse-status').textContent=message;
+  }catch{
+    field.hidden=false;
+    if(field.type==='password')field.type='text';
+    field.focus();
+    field.select();
+    $('muse-status').textContent='선택된 내용을 직접 복사해 주세요.';
+  }
+}
+$('muse-copy-request').disabled=!museIsPublic;
+$('muse-copy-request').onclick=()=>copyMuseField('muse-request','연결 문구를 복사했어요. 뮤즈 채팅에 붙여넣으세요.');
+$('muse-copy-token').onclick=()=>copyMuseField('muse-token','연결 키를 복사했어요. 뮤즈의 인증 정보 입력란에 붙여넣으세요.');
+const museButtons=['muse-issue','muse-check','muse-disconnect'].map($);
+$('muse-issue').disabled=!museIsPublic;
+function clearMuseKey(){
+  $('muse-token').value='';
+  $('muse-token').type='password';
+  $('muse-copy-token').hidden=true;
+  $('muse-fields').hidden=true;
+}
+async function updateMuseConnection(action){
+  museButtons.forEach(button=>button.disabled=true);
+  $('muse-status').textContent='확인 중…';
+  if(action)clearMuseKey();
+  try{
+    const data=await api('/api/muse/connection',action?{action}:undefined);
+    if(!museDialog.open)return;
+    $('muse-status').textContent={
+      disconnected:'연결되지 않았어요.',
+      pending:'뮤즈에서 연결을 확인한 뒤 상태를 새로 확인해 주세요.',
+      connected:'뮤즈가 INSTEP 연결을 확인했어요.'
+    }[data.status];
+    $('muse-issue').textContent=data.status==='disconnected'?'연결 키 만들기':'연결 키 다시 만들기';
+    $('muse-disconnect').hidden=data.status==='disconnected';
+    if(data.token){
+      $('muse-token').value=data.token;
+      $('muse-fields').hidden=false;
+      $('muse-copy-token').hidden=false;
+    }
+  }catch(error){
+    $('muse-status').textContent=error.message;
+  }finally{
+    museButtons.forEach(button=>button.disabled=false);
+    $('muse-issue').disabled=!museIsPublic;
+  }
+}
+$('account-indicator').onclick=()=>{
+  museDialog.showModal();
+  if(!$('muse-check').disabled)updateMuseConnection();
+};
+museDialog.addEventListener('close',clearMuseKey);
+$('muse-issue').onclick=()=>{
+  if($('muse-disconnect').hidden||confirm('새 키를 발급하면 기존 연결 키가 해제됩니다. 계속할까요?'))updateMuseConnection('issue');
+};
+$('muse-check').onclick=()=>updateMuseConnection();
+$('muse-disconnect').onclick=()=>updateMuseConnection('disconnect');
+
 const accountDialog=$('account-dialog');
 let accountPopup=null,accountPoll=null,accountPending=false;
 function finishAccountPopup(message=''){
@@ -1010,7 +1075,8 @@ function quizIntro(){
   quizPanel.replaceChildren(element('small','','INSTEP  /  REVIEW'),
     element('h1','','맞춤 퀴즈'),
     element('p','','내가 헷갈린 개념부터 다시 풀어보세요. 지난 오답과 표시한 기록을 먼저 고르고, 다른 주제도 섞어 최대 5문제를 만들어요.'),
-    quizButton('내 기록으로 시작하기',startQuiz,'quiz-primary'));
+    quizButton('내 기록으로 시작하기',()=>startQuiz(),'quiz-primary'),
+    quizButton('예약 퀴즈 열기',()=>startQuiz(true)));
 }
 function openQuizView(id){
   if(busy)return;
@@ -1085,13 +1151,13 @@ function loadQuizLog(result='all'){
     loadPage(0);
   }
 }
-async function startQuiz(){
+async function startQuiz(scheduled=false){
   const run=++quizRun;
   quizPanel.replaceChildren(window.instepSplash.create('학습 기록을 바탕으로 문제를 만들고 검토하고 있어요.'));
   let round;
-  try{round=await api('/api/quiz/start',{});}
+  try{round=scheduled?await api('/api/quiz/scheduled'):await api('/api/quiz/start',{});}
   catch(error){
-    if(run===quizRun)quizPanel.replaceChildren(element('p','',error.message),quizButton('다시 시도',startQuiz,'quiz-primary'));
+    if(run===quizRun)quizPanel.replaceChildren(element('p','',error.message),quizButton('다시 시도',()=>startQuiz(scheduled),'quiz-primary'),quizButton('뒤로',quizIntro));
     return;
   }
   if(run!==quizRun)return;
@@ -1108,8 +1174,8 @@ async function startQuiz(){
         quizPanel.replaceChildren(element('small','',retry?'다시 풀기 결과':'첫 풀이 결과'),
           element('h1','',(indices.length-wrong.length)+' / '+indices.length+' 정답'),
           element('p','',wrong.length?'틀린 개념은 다음 퀴즈에서도 먼저 복습해요.':'이번 문제를 모두 맞혔어요.'));
-        if(wrong.length)quizPanel.append(quizButton('틀린 문제 다시 풀기',()=>play(wrong,true),'quiz-primary'));
-        quizPanel.append(quizButton('새 퀴즈',startQuiz),quizButton('학습 기록 보기',()=>toggleDashboard(true)));
+        if(wrong.length&&!scheduled)quizPanel.append(quizButton('틀린 문제 다시 풀기',()=>play(wrong,true),'quiz-primary'));
+        quizPanel.append(quizButton('새 퀴즈',()=>startQuiz()),quizButton('학습 기록 보기',()=>toggleDashboard(true)));
         return;
       }
       const index=indices[pos],q=round.questions[index];
@@ -1121,13 +1187,17 @@ async function startQuiz(){
         options.forEach(b=>b.disabled=true);
         feedback.textContent='채점하고 있어요…';
         try{
-          const answer=await api('/api/quiz/answer',{token:round.token,index,choice:i});
+          const answer=scheduled
+            ?await api('/api/quiz/scheduled/answer',{round_id:round.round_id,index,choice:i})
+            :await api('/api/quiz/answer',{token:round.token,index,choice:i});
           if(run!==quizRun)return;
-          const ok=i===answer.correct;
-          if(!ok){wrong.push(index);options[i].classList.add('incorrect');}
+          const chosen=answer.choice??i;
+          const ok=chosen===answer.correct;
+          if(!ok){wrong.push(index);options[chosen].classList.add('incorrect');}
           options[answer.correct].classList.add('correct');
           feedback.replaceChildren(element('strong','',ok?'정답이에요!':'정답은 '+(answer.correct+1)+'번이에요.'));
-          if(!ok)feedback.append(element('p','','내가 고른 보기 · '+answer.reasons[i]));
+          if(chosen!==i)feedback.append(element('p','','이미 제출한 첫 답안 '+(chosen+1)+'번으로 채점했어요.'));
+          if(!ok)feedback.append(element('p','','내가 고른 보기 · '+answer.reasons[chosen]));
           feedback.append(element('p','',answer.reasons[answer.correct]),
             quizButton('학습 기록 다시 보기',()=>{
               const body=$('dash-body');

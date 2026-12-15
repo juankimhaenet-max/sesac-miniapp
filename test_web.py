@@ -14,6 +14,63 @@ class WebTests(unittest.TestCase):
         with self.client.session_transaction() as s:s.update(owner=owner,csrf='csrf')
     def ask(self,**body):
         return self.client.post('/api/ask',json=body,headers={'X-CSRF-Token':'csrf'})
+    def test_muse_connection_lifecycle(self):
+        from unittest.mock import patch
+
+        saved = {}
+        with patch("cloud_store.CloudStore.load_workspace", autospec=True,
+                   side_effect=lambda cloud, key, version: saved.get((cloud.owner, key))), patch(
+                   "cloud_store.CloudStore.save_workspace", autospec=True,
+                   side_effect=lambda cloud, key, version, value: saved.update({(cloud.owner, key): value})), patch(
+                   "cloud_store.CloudStore.forget_workspace", autospec=True,
+                   side_effect=lambda cloud, key: saved.pop((cloud.owner, key), None)):
+            owner = "a" * 64
+            self.login(owner)
+            path = "/api/muse/connection"
+            csrf = {"X-CSRF-Token": "csrf"}
+            self.assertEqual(self.client.post(path, json={"action": "issue"}).status_code, 403)
+            token = self.client.post(path, json={"action": "issue"}, headers=csrf).json["token"]
+            self.assertEqual(self.client.get(path).json["status"], "pending")
+            auth = {"Authorization": "Bearer " + token}
+            self.assertEqual(self.client.get("/api/muse/verify").status_code, 401)
+            self.assertEqual(self.client.get("/api/muse/verify", headers=auth).json,
+                             {"connected": True, "scope": "quiz:prepare,quiz:read,quiz:answer"})
+            self.assertEqual(self.client.get(path).json["status"], "connected")
+            question = dict(key="card", feature="python", question="Test?", code="",
+                            options=["A", "B", "C", "D"], correct=2, reasons=["a", "b", "c", "d"])
+            def insert(cloud, key, version, value):
+                saved.setdefault((cloud.owner, key), value)
+            with patch("quiz.create", return_value=[question]) as create, patch(
+                "cloud_store.CloudStore.insert_workspace", autospec=True, side_effect=insert
+            ):
+                payload = {"subject": "python", "count": 1, "run_id": "morning_20261216"}
+                endpoint = "/api/muse/quiz"
+                prepared = self.client.post(endpoint, json=payload, headers=auth)
+                self.assertEqual(prepared.status_code, 200)
+                self.assertNotIn("correct", prepared.json["questions"][0])
+                self.assertEqual(self.client.post(endpoint, json=payload, headers=auth).json, prepared.json)
+                create.assert_called_once()
+                self.assertEqual(self.client.get("/api/quiz/scheduled").json, prepared.json)
+                answer = {"round_id": prepared.json["round_id"], "index": 0, "choice": 1}
+                graded = self.client.post(endpoint + "/answer", json=answer, headers=auth)
+                self.assertEqual(set(graded.json), {"correct", "choice", "reasons"})
+                self.assertEqual(graded.json["correct"], 2)
+                answer["choice"] = 2
+                self.assertEqual(self.client.post(endpoint + "/answer", json=answer, headers=auth).json["choice"], 1)
+                entries = [value for (account, key), value in saved.items()
+                           if account == owner and key.startswith("quizlog_")]
+                self.assertEqual(len(entries), 1)
+                self.assertEqual(entries[0]["result"], "wrong")
+            self.login("b" * 64)
+            self.assertEqual(self.client.get(path).json["status"], "disconnected")
+            self.login(owner)
+            replacement = self.client.post(path, json={"action": "issue"}, headers=csrf).json["token"]
+            self.assertEqual(self.client.get("/api/muse/verify", headers=auth).status_code, 401)
+            self.assertEqual(self.client.get(path).json["status"], "pending")
+            self.client.post(path, json={"action": "disconnect"}, headers=csrf)
+            self.assertEqual(self.client.get(path).json["status"], "disconnected")
+            self.assertEqual(self.client.get("/api/muse/verify", headers={"Authorization": "Bearer " + replacement}).status_code, 401)
+
     @patch("cloud_store.CloudStore.load_workspace", return_value=None)
     def test_dashboard_reaction_filters(self, _order):
         self.login()

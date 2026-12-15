@@ -6,11 +6,11 @@ import learning_store as store
 from web_features import FEATURES
 
 
-def pick(rows, reactions, misses):
+def pick(rows, reactions, misses, count=5):
     remaining = list(rows)
     random.shuffle(remaining)
     chosen = []
-    while remaining and len(chosen) < 5:
+    while remaining and len(chosen) < count:
         seen = {r['feature'] for r in chosen}
 
         def priority(row):
@@ -106,7 +106,7 @@ def generate(rows, misses):
     return accepted
 
 
-def create(cloud, misses):
+def create(cloud, misses, subject="all", count=5):
     def pages(table, params):
         offset = 0
         while True:
@@ -116,15 +116,15 @@ def create(cloud, misses):
                 break
             offset += len(batch)
 
-    names = {fn.__name__:name for name,fn in FEATURES.items()}
-    filters = [f'and(feature.eq.{fn.__name__},signature.eq.{store.signature(fn)})' for fn in FEATURES.values()]
+    names = {fn.__name__:name for name,fn in FEATURES.items() if subject in ("all", name)}
+    filters = [f'and(feature.eq.{fn.__name__},signature.eq.{store.signature(fn)})' for fn in FEATURES.values() if fn.__name__ in names]
     rows = list(pages('learning_answers',{'initial':'eq.true','or':'('+','.join(filters)+')',
                      'order':'key.asc','select':'feature,key'}))
     if not rows:
         return []
     reactions = {r['feature'][9:]:r['state'] for r in pages('learning_workspaces',
         {'feature':'like.reaction_*','order':'feature.asc','select':'feature,state'})}
-    keys = [r['key'] for r in pick(rows,reactions,misses)]
+    keys = [r['key'] for r in pick(rows,reactions,misses,count)]
     records = cloud.request('GET','learning_answers',{'key':'in.('+','.join(keys)+')',
         'initial':'eq.true','select':'feature,key,inputs,answer'})
     for r in records:

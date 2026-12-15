@@ -21,7 +21,7 @@ class CloudStore:
         if not key.startswith("sb_secret_"):
             self.headers["Authorization"] = "Bearer " + key
 
-    def request(self, method, table, params=None, row=None):
+    def request(self, method, table, params=None, row=None, *, ignore_duplicates=False):
         params = dict(params or {})
         if method != "POST":
             params["owner_id"] = "eq." + self.owner
@@ -29,7 +29,7 @@ class CloudStore:
             row = {**row, "owner_id": self.owner}
         try:
             result = requests.request(method, self.url + table, params=params, json=row,
-                                      headers={**self.headers, "Prefer": "resolution=merge-duplicates,return=minimal"},
+                                      headers={**self.headers, "Prefer": ("resolution=ignore-duplicates,return=minimal" if ignore_duplicates else "resolution=merge-duplicates,return=minimal")},
                                       timeout=15)
             result.raise_for_status()
             return result.json() if result.content else []
@@ -69,6 +69,10 @@ class CloudStore:
     def save_workspace(self, feature, version, state):
         self.request("POST", "learning_workspaces", {"on_conflict": "owner_id,feature"},
                      {"feature": feature, "signature": version, "state": state})
+
+    def insert_workspace(self, feature, version, state):
+        self.request("POST", "learning_workspaces", {"on_conflict": "owner_id,feature"},
+                     {"feature": feature, "signature": version, "state": state}, ignore_duplicates=True)
 
     def load_workspace(self, feature, version):
         rows = self.request("GET", "learning_workspaces", {"feature": "eq." + feature,
