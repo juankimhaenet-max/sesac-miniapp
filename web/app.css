@@ -162,9 +162,9 @@ nav,aside{
 @media(max-width:700px){.resources-open aside{background:radial-gradient(ellipse at 0 0,#ffffff10,transparent 65%),#2a2a2aeb}}
 @supports not (backdrop-filter:blur(22px)){nav,aside,.resources-open aside{background:#292929}#composer{background:#383838}#composer:focus-within{background:#404040}}
 /* 질문창 안내 강조 및 테두리에서 내부로 이어지는 유리 하이라이트 */
-#question::placeholder{font-weight:700;color:#cccccc}
+#question::placeholder{font-weight:700;color:#626262}
 #composer{
-  background:radial-gradient(ellipse at var(--glass-x,18%) var(--glass-y,0%),#ffffff1a,transparent 72%),linear-gradient(180deg,#ffffff0c,transparent 34%),linear-gradient(145deg,#ffffff09,transparent 58%),#383838d1;
+  background:radial-gradient(ellipse at var(--glass-x,18%) var(--glass-y,0%),#ffffff06,transparent 72%),linear-gradient(145deg,#141415f5,#101011f5);
   border-color:#ffffff38;border-top-color:#ffffff78;border-left-color:#ffffff4a;
   box-shadow:inset 0 1px 2px #ffffff2b,inset 0 5px 14px #ffffff0a,inset 1px 0 8px #ffffff08,inset 0 -1px 6px #ffffff06,0 12px 32px #00000059;
 }
@@ -172,11 +172,11 @@ nav,aside{
   background:linear-gradient(135deg,#ffffff99 0%,#ffffff30 23%,#ffffff0a 48%,#ffffff40 84%,#ffffff15);
 }
 #composer:focus-within{
-  background:radial-gradient(ellipse at var(--glass-x,18%) var(--glass-y,0%),#ffffff22,transparent 72%),linear-gradient(180deg,#ffffff10,transparent 38%),linear-gradient(145deg,#ffffff0c,transparent 60%),#404040d9;
+  background:radial-gradient(ellipse at var(--glass-x,18%) var(--glass-y,0%),#ffffff08,transparent 72%),linear-gradient(145deg,#151516f5,#111112f5);
   border-color:#ffffff50;border-top-color:#ffffff99;border-left-color:#ffffff66;
   box-shadow:inset 0 1px 2px #ffffff38,inset 0 7px 18px #ffffff0d,inset 1px 0 10px #ffffff0a,inset 0 -1px 7px #ffffff07,0 0 0 3px #ffffff03,0 12px 32px #00000059;
 }
-@supports not (backdrop-filter:blur(22px)){#composer{background:linear-gradient(180deg,#ffffff0c,transparent 34%),#383838}#composer:focus-within{background:linear-gradient(180deg,#ffffff10,transparent 38%),#404040}}
+@supports not (backdrop-filter:blur(22px)){#composer{background:linear-gradient(180deg,#ffffff05,transparent 34%),#111112}#composer:focus-within{background:linear-gradient(180deg,#ffffff06,transparent 38%),#131314}}
 /* 보조 패널은 시각적 우선순위를 낮추고 질문창은 내용만큼 확장 */
 nav,aside{
   background:radial-gradient(ellipse at var(--glass-x,18%) var(--glass-y,0%),#ffffff0b,transparent 68%),linear-gradient(145deg,#ffffff05,transparent 60%),#161616c2;
@@ -275,8 +275,16 @@ main{container-type:inline-size}
   mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 44px),transparent 100%);
 }
 #notice:empty{min-height:0;margin:0}
-#composer{box-shadow:inset 0 1px 2px #ffffff2b,inset 0 5px 14px #ffffff0a,inset 1px 0 8px #ffffff08,inset 0 -1px 6px #ffffff06,0 8px 26px #0000002e}
-#composer:focus-within{box-shadow:inset 0 1px 2px #ffffff38,inset 0 7px 18px #ffffff0d,inset 1px 0 10px #ffffff0a,inset 0 -1px 7px #ffffff07,0 0 0 3px #ffffff03,0 8px 26px #0000002e}
+#composer,#composer:focus-within{
+  border-color:transparent;
+  box-shadow:0 8px 26px #0005;
+  transition:box-shadow .22s ease;
+}
+#composer::before{content:none}
+@media(hover:hover){
+  #composer:hover:not(:focus-within){box-shadow:inset 0 0 0 100vmax #ffffff06,0 8px 26px #0005}
+}
+#composer:focus-within{box-shadow:inset 0 0 16px #ffffff0a,0 0 20px #ffffff14,0 8px 26px #0005}
 @supports not (mask-image:linear-gradient(#000,transparent)){#conversation{padding-bottom:40px}}
 /* INSTEP · Innovator Step: 질문에서 다음 단계로 이어지는 브랜드 */
 .instep-identity{display:flex;align-items:center;gap:19px;margin:0 0 42px}
@@ -948,4 +956,94 @@ nav #quiz-open .quiz-wordmark{width:36px;height:22px;overflow:visible;fill:curre
   [data-layout=tree] .diagram-list .diagram-node::before{left:-14px;right:100%;top:-14px;bottom:50%;border:solid #8294ae;border-width:0 0 1px 1px}
   [data-layout=tree] .diagram-node::after{left:-14px;top:50%;height:50%}
   [data-layout=tree] .diagram-node:last-child::after{display:none}
+}
+
+#mode{color-scheme:dark;background:#ffffff08;border:1px solid #ffffff12;color:#cececf;font-size:11px;padding:6px 10px}
+#mode:hover,#mode:open{background:#ffffff12;color:#fff}
+@supports (appearance:base-select){
+  #mode,#mode::picker(select){appearance:base-select}
+  #mode{align-items:center;gap:9px}
+  #mode::picker-icon{content:"";width:5px;height:5px;border:solid #aaa;border-width:0 1px 1px 0;transform:rotate(45deg);transition:transform .18s}
+  #mode:open::picker-icon{transform:rotate(225deg)}
+  #mode::picker(select){
+    position-area:top span-right;position-try-fallbacks:flip-block;
+    margin-block:6px;width:max-content;padding:5px;border:1px solid #ffffff1c;border-radius:14px;
+    background:linear-gradient(145deg,#242425fa,#151516fa);box-shadow:0 10px 28px #0007;
+    color:#c3c3c6;font-size:12px;
+  }
+  #mode option{padding:9px 11px;gap:9px;border-radius:9px;cursor:pointer}
+  #mode option:checked{background:#ffffff10;color:white}
+  #mode option:enabled:hover,#mode option:focus-visible{background:#ffffff1c;color:white}
+  #mode option:disabled{color:#848486;cursor:default}
+  #mode option::checkmark{order:1;margin-left:auto;color:#eee}
+}
+
+/* 학습 화면의 공통 피드백 */
+#app,dialog{--reading-size:clamp(15px,1vw,17px);--hint-size:13px;--hint-color:#acacb3}
+#conversation :is(.answer-card,.assistant-message),#dash-body{font-size:var(--reading-size);line-height:1.7}
+#conversation :is(.answer-card,.assistant-message) h3,#dash-body h3{font-size:calc(var(--reading-size) + 2px);line-height:1.45;color:#c9dcf6}
+#app :is(.header-note,.dash-status,.dash-subject),dialog :is(.account-description,.muse-note){font-size:var(--hint-size);color:var(--hint-color)}
+#app :is(#conversation,#dash-grid,#quiz,#resources,.reaction-picker,.resource-scroll,.log-list,.python-options,pre,textarea,nav),dialog,dialog :is(pre,textarea){
+  scrollbar-width:thin;scrollbar-color:transparent transparent;
+}
+#app .scrolling-now,dialog.scrolling-now,dialog .scrolling-now{scrollbar-color:#ffffff47 transparent!important}
+.selection-ask,.result-toast{
+  position:fixed;z-index:220;padding:9px 15px;border-radius:16px;border:1px solid #ffffff26;
+  color:#f4f4f6;background:#232326f5;box-shadow:0 6px 24px #0007;font-size:13px;line-height:1.5;
+}
+.result-toast{left:50%;translate:-50% 0;top:clamp(16px,5vh,50px);width:max-content;max-width:85vw;pointer-events:none;text-align:center}
+.selection-ask:hover{background:#36363a}
+.answer-loading{min-height:132px;border-radius:16px;border:1px solid #ffffff10;background:
+  linear-gradient(105deg,transparent 35%,#ffffff0a 49%,transparent 63%) 100% 0/250% 100%,
+  linear-gradient(#ffffff16 0 0) 20px 22px/30% 14px,
+  linear-gradient(#ffffff0e 0 0) 20px 56px/82% 10px,
+  linear-gradient(#ffffff0e 0 0) 20px 82px/65% 10px,#ffffff04;
+  background-repeat:no-repeat}
+.visually-loading{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(prefers-reduced-motion:no-preference){
+  button:enabled:not(.editing *, .history-edit-row *),.google{transition:scale .15s ease-out,background-color .15s,color .15s,box-shadow .15s}
+  button:enabled:active:not(.editing *, .history-edit-row *),.google:active{scale:.965;transition-duration:.065s}
+  .selection-ask,.result-toast{animation:appear-feedback .18s ease-out}
+  .answer-loading{animation:loading-light 1.5s linear infinite}
+}
+@keyframes appear-feedback{from{opacity:0;transform:translateY(5px)}}
+@keyframes loading-light{to{background-position:0% 0,20px 22px,20px 56px,20px 82px}}
+
+.log-list .answer-loading{min-height:36px;margin:6px 0;border-radius:10px;background-size:250% 100%,18% 8px,48% 8px,13% 8px;background-position:100% 0,6% center,56% center,95% center;animation-name:log-loading}
+@keyframes log-loading{to{background-position:0 0,6% center,56% center,95% center}}
+#app :is(.history-card-title,.dash-card strong,.log-section h3){font-size:15px;font-weight:650;line-height:1.4;color:#eef0f4}
+#app :is(.history-card-action,.history-card-meta,.dash-subject,.log-row time){font-size:12px;color:var(--hint-color)}
+#app :is(.dash-summary,.log-list){font-size:13px;line-height:1.5;color:#d0d1d5}
+#quiz-panel p,#conversation .assistant-message p,#conversation .answer-card p,#dash-body p{font-size:var(--reading-size);line-height:1.7;color:#d8d9dd}
+#app .footnote{font-size:12px;color:var(--hint-color)}
+
+/* 사이드바 탐색과 상태 표시 */
+#app #navigation{
+  background:radial-gradient(ellipse 135px 175px at var(--glass-x,-200px) var(--glass-y,-200px),#fff1,transparent 90%),
+    linear-gradient(90deg,#151516,#1c1c1ef5);
+}
+#navigation #nav-lens{
+  display:block;left:-5px;right:auto;width:3px;height:24px;border:0;border-radius:4px;
+  background:#f6f8ff;box-shadow:0 0 10px #d9e5ff88;
+  transition:transform .35s cubic-bezier(.22,.77,.27,1);
+}
+#navigation .nav-icon{transition:translate .16s ease-out,filter .45s}
+#navigation.nav-idle:not(:hover):not(:focus-within) .nav-icon{filter:brightness(.74)}
+#muse-open .nav-icon{position:relative}
+#muse-open.connected .nav-icon::after{
+  content:"";position:absolute;bottom:calc(50% - 15px);right:calc(50% - 16px);
+  width:7px;height:7px;border-radius:50%;background:#82e3bc;box-shadow:0 0 0 2px #19191a,0 0 7px #82e3bc55;
+}
+@media(min-width:1181px){
+  #app.nav-open #navigation :is(.nav-items button,#muse-open,#logout){padding-left:1px}
+  #app.nav-open #dashboard-open{align-self:stretch;grid-template-columns:50px 1fr;grid-template-rows:45px 18px}
+  #app.nav-open .nav-symbol-slot{width:44px;height:44px}
+  #app.nav-open .nav-wordmark{grid-column:2;grid-row:1;align-items:flex-start;justify-self:start;margin:0}
+  #app.nav-open #expand-nav{align-self:flex-start;margin-left:5px}
+  #app.nav-open #navigation :is(.nav-label,.nav-wordmark,#account-email){animation:nav-text-in .24s ease-out both}
+}
+@keyframes nav-text-in{from{opacity:0;transform:translateX(-7px)}to{opacity:1;transform:none}}
+@media(hover:hover) and (pointer:fine){
+  .navigation-bookmark .resource-shortcut{transition:translate .22s ease,background-color .22s,color .22s}
+  .navigation-bookmark .resource-shortcut:hover{translate:6px 0;background:#303033}
 }

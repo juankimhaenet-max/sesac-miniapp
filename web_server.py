@@ -12,7 +12,7 @@ from pathlib import Path
 import secrets
 import tomllib
 from authlib.integrations.flask_client import OAuth
-from flask import Flask, jsonify, redirect, request, send_from_directory, session, render_template_string
+from flask import Response, Flask, jsonify, redirect, request, send_from_directory, session, render_template_string
 from urllib.parse import urlsplit
 from cloud_store import CloudStore, CloudStoreError
 import learning_store as store
@@ -793,21 +793,50 @@ def create_app(config=None):
             inputs = (text,)
         answer = store.get_answer(fn, inputs)
         cached = answer is not None
-        if not cached:
-            try:
-                answer = fn(*inputs)
-                if not isinstance(answer, str) or not answer.strip():
-                    raise ValueError("빈 답변")
-            except Exception:
-                return jsonify(error="답변을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요."), 502
-            store.save_answer(fn, inputs, answer)
-        if name == "python":
-            workspace = {"source": previous["source"] if previous else text,
-                         "history": previous["history"] + [{"role": "user", "content": text}, {"role": "assistant", "content": answer}] if previous else [{"role": "assistant", "content": answer}]}
-        else:
-            workspace = {"source": text, "answer": answer}
-        store.save_workspace(fn, workspace)
-        return jsonify(workspace=with_reaction(fn, workspace), cached=cached, history=store.saved_inputs(fn))
+        def finish(answer):
+            if not cached:
+                store.save_answer(fn, inputs, answer)
+            if name == "python":
+                workspace = {"source": previous["source"] if previous else text,
+                             "history": previous["history"] + [{"role": "user", "content": text}, {"role": "assistant", "content": answer}] if previous else [{"role": "assistant", "content": answer}]}
+            else:
+                workspace = {"source": text, "answer": answer}
+            store.save_workspace(fn, workspace)
+            return dict(workspace=with_reaction(fn, workspace), cached=cached, history=store.saved_inputs(fn))
+
+        if cached:
+            return jsonify(finish(answer))
+        if request.accept_mimetypes.best == "application/x-ndjson":
+            cloud = store.storage.get()
+
+            def events():
+                token = store.storage.set(cloud)
+                try:
+                    parts = []
+                    for part in fn(*inputs, stream=True):
+                        parts.append(part)
+                        yield json.dumps({"delta": part}, ensure_ascii=False) + "\n"
+                    full = "".join(parts)
+                    if not full.strip():
+                        raise ValueError("빈 답변")
+                    if name == "python" and not previous:
+                        from web_features import python
+                        full = python["adapt_python_heading"](text, full)
+                    yield json.dumps({"done": finish(full)}, ensure_ascii=False) + "\n"
+                except Exception:
+                    yield json.dumps({"error": "답변을 완료하지 못했어요. 다시 시도해 주세요."}) + "\n"
+                finally:
+                    store.storage.reset(token)
+
+            return Response(events(), mimetype="application/x-ndjson",
+                            headers={"X-Accel-Buffering":"no"})
+        try:
+            answer = fn(*inputs)
+            if not isinstance(answer, str) or not answer.strip():
+                raise ValueError("빈 답변")
+        except Exception:
+            return jsonify(error="답변을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요."), 502
+        return jsonify(finish(answer))
 
     @app.errorhandler(ValueError)
     def invalid(error):

@@ -269,6 +269,33 @@ class WebTests(unittest.TestCase):
             clear.assert_called_once();ai.assert_not_called()
             self.assertEqual(self.ask(feature='python',text='x'*12001).status_code,400)
             self.assertEqual(self.ask(feature=[],text='x').status_code,400)
+    def test_stream_commits_only_complete_answers(self):
+        import json
+        self.login()
+        def stream():
+            return self.client.post('/api/ask',json=dict(feature='command',text='git add .'),
+                headers={'X-CSRF-Token':'csrf','Accept':'application/x-ndjson'},buffered=False)
+        def broken():
+            yield '일부'
+            raise RuntimeError()
+        with patch('cloud_store.CloudStore.load_workspace',return_value=None), patch(
+            'web_server.store.get_answer',return_value=None), patch('web_server.store.forget_workspace'), patch(
+            'web_server.store.save_answer') as save, patch('web_server.store.save_workspace') as workspace, patch(
+            'web_server.store.saved_inputs',return_value=[]), patch.dict(FEATURES['command'].__globals__,
+            chat=lambda *a,**kw:iter(['첫',' 답변'])):
+            response=stream()
+            parts=iter(response.response)
+            self.assertEqual(json.loads(next(parts)), {'delta':'첫'})
+            save.assert_not_called()
+            self.assertEqual([json.loads(line) for line in parts][-1]['done']['workspace']['answer'],'첫 답변')
+            save.assert_called_once()
+            workspace.assert_called_once()
+            with patch.dict(FEATURES['command'].__globals__,chat=lambda *a,**kw:broken()):
+                self.assertIn('error',[json.loads(line) for line in stream().response][-1])
+            save.assert_called_once()
+            workspace.assert_called_once()
+        self.assertIsNone(storage.get())
+
     def test_cache_and_isolation(self):
         self.login('alice')
         owners=[]

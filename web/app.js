@@ -21,15 +21,33 @@ function notice(message='', error=false){
   $('notice').textContent=message;$('notice').classList.toggle('error',error);
 }
 function updateNavLens(){
-  const active=document.querySelector('.nav-items button.active');
-  if(active){
-    const icon=active.querySelector('.nav-icon');
-    $('nav-lens').style.setProperty('--lens-y',(active.offsetTop+(active.offsetHeight-icon.offsetHeight)/2)+'px');
-    $('nav-lens').style.setProperty('--lens-size',icon.offsetWidth+'px');
-  }
+  const active=$('dashboard').hidden?document.querySelector('.nav-items button.active'):$('dashboard-open');
+  if(!active)return;
+  const icon=active.querySelector('.nav-icon,.nav-symbol-slot');
+  const box=icon.getBoundingClientRect();
+  const top=$('nav-lens').parentElement.getBoundingClientRect().top;
+  $('nav-lens').style.setProperty('--lens-y',(box.top-top+box.height/2-12)+'px');
 }
-async function api(url, body){
-  const response=await fetch(url,{credentials:'same-origin',method:body?'POST':'GET',headers:body?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{},body:body?JSON.stringify(body):undefined});
+async function api(url, body, onDelta){
+  const response=await fetch(url,{credentials:'same-origin',method:body?'POST':'GET',headers:body?{'Content-Type':'application/json','X-CSRF-Token':csrf,...(onDelta?{Accept:'application/x-ndjson'}:{})}:{},body:body?JSON.stringify(body):undefined});
+  if(onDelta && response.headers.get('content-type')?.includes('application/x-ndjson')){
+    const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending='';
+    try{
+      while(true){
+        const {value,done}=await reader.read();
+        if(done)throw new Error('답변이 중단됐어요. 다시 시도해 주세요.');
+        const lines=(pending+value).split('\n');
+        pending=lines.pop();
+        for(const line of lines){
+          const event=JSON.parse(line);
+          if(event.error)throw new Error(event.error);
+          if(event.done)return event.done;
+          if(event.delta)onDelta(event.delta);
+        }
+      }
+    }finally{reader.releaseLock();}
+  }
   const data=await response.json().catch(()=>({error:'서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'}));
   if(response.status===401){workspace=null;showLogin(true);}
   if(!response.ok)throw new Error(data.error||'요청을 처리하지 못했습니다.');
@@ -129,9 +147,19 @@ function render(){
     }else renderAnswer(workspace.answer);
   }
   $('mode').hidden=current!=='python';$('mode').querySelector('[value=follow]').disabled=!workspace;
-  $('mode').value=workspace&&current==='python'?'follow':'new';
+  $('mode').value='new';
 }
 function resourceButton(label,input){const button=element('button','resource-button',label);button.title=input;button.onclick=()=>{if(busy)return;setQuestion(input);setResources(false);ask(false);};return button;}
+function showSkeleton(target,label,count){
+  const status=element('span','visually-loading',label);
+  status.setAttribute('role','status');
+  target.replaceChildren(status);
+  for(let i=0;i<count;i++){
+    const block=element('div','answer-loading');
+    block.setAttribute('aria-hidden','true');
+    target.append(block);
+  }
+}
 function renderResources(){
   const filter=$('filter').value.toLowerCase();$('examples').replaceChildren();$('history').replaceChildren();
   for(const [category,items] of Object.entries(examples)){
@@ -143,7 +171,8 @@ function renderResources(){
     }
     if(count){summary.append(element('span','category-count',String(count)));section.append(summary,options);$('examples').append(section);}
   }
-  if(!$('examples').children.length)$('examples').append(element('p','muted',featureLoading?'예시를 불러오는 중…':'검색어에 맞는 예시가 없어요.'));
+  if(featureLoading)showSkeleton($('examples'),'예시를 불러오는 중…',4);
+  else if(!$('examples').children.length)$('examples').append(element('p','muted','검색어에 맞는 예시가 없어요.'));
   const visible=history.filter(input=>input.toLowerCase().includes(filter));
   for(const input of visible){
     const button=resourceButton('',input),reopen=button.onclick;
@@ -176,9 +205,10 @@ function renderResources(){
       row.append(button,select);$('history').append(row);
     }else $('history').append(button);
   }
-  if(!visible.length){
+  if(featureLoading)showSkeleton($('history'),'학습 기록을 불러오는 중…',4);
+  else if(!visible.length){
     const empty=element('div','history-empty');
-    empty.append(element('strong','',featureLoading?'학습 기록을 불러오는 중…':history.length?'찾는 질문이 없어요.':'첫 질문부터 차곡차곡.'),element('p','',history.length?'다른 키워드로 검색해 보세요.':'질문하고 나면 이곳에서 저장한 해설을 다시 볼 수 있어요.'));
+    empty.append(element('strong','',history.length?'찾는 질문이 없어요.':'첫 질문부터 차곡차곡.'),element('p','',history.length?'다른 키워드로 검색해 보세요.':'질문하고 나면 이곳에서 저장한 해설을 다시 볼 수 있어요.'));
     if(!history.length){const start=element('button','history-start','필수 예시로 시작하기');start.onclick=()=>switchResourceView('examples');empty.append(start);}
     $('history').append(empty);
   }
@@ -223,11 +253,11 @@ async function changeHistory(action,items){
     const data=await api('/api/history',{feature,action,items});
     workspace=data.workspace;history=data.history;selectedHistory.clear();
     render();renderResources();
-    notice(action==='delete'?'선택한 기록을 삭제했어요.':'기록 순서를 저장했어요.');
+    toast(action==='delete'?'선택한 기록을 삭제했어요.':'기록 순서를 저장했어요.');
   }catch(error){
     const message=error.message;
     try{const data=await api('/api/state?feature='+feature);workspace=data.workspace;history=data.history;selectedHistory.clear();render();renderResources();}catch{}
-    notice(message,true);
+    toast(message);
   }finally{setBusy(false);updateHistoryTools();}
 }
 $('history-edit').onclick=()=>{
@@ -263,6 +293,7 @@ async function selectFeature(name){
   if(busy||!Object.hasOwn(names,name))return;
   const token=++generation;
   historyEditing=false;selectedHistory.clear();
+  rememberScroll();
   drafts.set(current,{text:$('question').value,mode:featureLoading?drafts.get(current)?.mode:$('mode').value});
   const draft=drafts.get(name);
   featureLoading=true;current=name;workspace=null;examples={};history=[];
@@ -275,18 +306,61 @@ async function selectFeature(name){
   featureLoading=false;
   if(data)({workspace,examples,history}=data);
   render();
-  if(name==='python' && draft?.text && draft.mode==='new')$('mode').value='new';
-  resizeQuestion();renderResources();setBusy(false);notice(error?error.message:'',!!error);
+  if(name==='python' && workspace && draft?.text && draft.mode==='follow')$('mode').value='follow';
+  resizeQuestion();renderResources();restoreScroll();setBusy(false);notice(error?error.message:'',!!error);
 }
 async function ask(follow){
   if(busy||featureLoading)return;const text=$('question').value;if(!text.trim()){setBusy(true);try{await api('/api/ask',{feature:current,text,follow:false});}catch(error){notice(error.message,true);}finally{workspace=null;render();renderResources();setBusy(false);}return;}if(text.length>12000){notice('입력은 12,000자 이내로 줄여 주세요.',true);return;}
-  const token=++generation;setBusy(true);notice('답변을 만들고 있어요…');$('notice').classList.add('loading');
-  if(!follow){workspace=null;render();}
-  try{const data=await api('/api/ask',{feature:current,text,follow:!!follow});if(token!==generation)return;workspace=data.workspace;history=data.history;drafts.delete(current);setQuestion('');render();renderResources();notice(data.cached?'저장한 답변을 불러왔어요.':'답변과 학습 기록을 저장했어요.');$('conversation').scrollTop=follow?$('conversation').scrollHeight:0;}
-  catch(error){if(token===generation)notice(error.message,true);}
+  const token=++generation;
+  setBusy(true);notice('');hideSelection();
+  const feed=$('conversation');
+  if(!follow)feed.replaceChildren();
+  const bubble=element('div','user-message',text);
+  const live=element('div','assistant-message answer-loading');
+  live.setAttribute('aria-label','답변 작성 중');
+  feed.append(bubble,live);
+  feed.scrollTop=follow?feed.scrollHeight:0;
+  let output='',frame;
+  function paint(){
+    frame=0;
+    if(!live.isConnected)return;
+    const pinned=feed.scrollHeight-feed.scrollTop-feed.clientHeight<60;
+    live.classList.remove('answer-loading');
+    live.replaceChildren();
+    markdown(live,output);
+    if(pinned)feed.scrollTop=feed.scrollHeight;
+  }
+  try{
+    const data=await api('/api/ask',{feature:current,text,follow:!!follow},delta=>{
+      output+=delta;
+      if(!frame)frame=requestAnimationFrame(paint);
+    });
+    if(token!==generation)return;
+    workspace=data.workspace;history=data.history;drafts.delete(current);setQuestion('');
+    render();renderResources();toast(data.cached?'저장한 답변을 불러왔어요.':'학습 기록에 저장했어요.');
+    feed.scrollTop=follow?feed.scrollHeight:0;
+  }catch(error){
+    if(token===generation){render();notice(error.message,true);}
+  }
   finally{$('notice').classList.remove('loading');setBusy(false);$('question').focus();}
 }
-function setResources(open){$('app').classList.toggle('resources-open',open);$('expand-resources').setAttribute('aria-expanded',String(open));$('expand-resources').setAttribute('aria-label',open?'닫기 (Esc)':'필수 예시와 학습 기록 펼치기');$('expand-resources').title=open?'필수 예시와 기록 접기':'필수 예시와 기록 펼치기';
+const resourceScroll=document.querySelector('.resource-scroll');
+const scrollPositions=new Map();
+function scrollKey(){return current+':'+(resourceView||(history.length?'history':'examples'));}
+function rememberScroll(){
+  if(!featureLoading && !$('filter').value && $('app').classList.contains('resources-open')){
+    scrollPositions.set(scrollKey(),resourceScroll.scrollTop);
+  }
+}
+function restoreScroll(){
+  if(!featureLoading && $('app').classList.contains('resources-open')){
+    resourceScroll.scrollTop=scrollPositions.get(scrollKey())||0;
+  }
+}
+function setResources(open){
+  if(!open)rememberScroll();
+  $('app').classList.toggle('resources-open',open);$('expand-resources').setAttribute('aria-expanded',String(open));$('expand-resources').setAttribute('aria-label',open?'닫기 (Esc)':'필수 예시와 학습 기록 펼치기');$('expand-resources').title=open?'필수 예시와 기록 접기':'필수 예시와 기록 펼치기';
+  if(open)restoreScroll();
   const view=resourceView||(history.length?'history':'examples');
   for(const shortcut of document.querySelectorAll('[data-resource-shortcut]')){
     shortcut.setAttribute('aria-pressed',String(open && shortcut.dataset.resourceShortcut===view));
@@ -309,7 +383,13 @@ document.addEventListener('keydown',event=>{
 });
 $('expand-nav').onclick=()=>{const open=$('app').classList.toggle('nav-open');$('expand-nav').setAttribute('aria-expanded',String(open));$('expand-nav').setAttribute('aria-label',open?'메뉴 접기':'메뉴 펼치기');requestAnimationFrame(updateNavLens);};
 document.querySelectorAll('[data-feature]').forEach(el=>el.onclick=()=>selectFeature(el.dataset.feature));
-function switchResourceView(view){resourceView=view;$('filter').value='';renderResources();document.querySelector('.resource-scroll').scrollTop=0;}
+function switchResourceView(view){
+  rememberScroll();
+  resourceView=view;
+  $('filter').value='';
+  renderResources();
+  restoreScroll();
+}
 for(const tab of document.querySelectorAll('[data-resource-view]')){
   tab.onclick=()=>switchResourceView(tab.dataset.resourceView);
   tab.onkeydown=event=>{
@@ -319,7 +399,11 @@ for(const tab of document.querySelectorAll('[data-resource-view]')){
     switchResourceView(view);$('resource-tab-'+view).focus();
   };
 }
-$('filter').oninput=renderResources;
+$('filter').oninput=()=>{
+  renderResources();
+  if($('filter').value)resourceScroll.scrollTop=0;
+  else restoreScroll();
+};
 window.addEventListener('resize',()=>{updateNavLens();resizeQuestion();});
 $('question').addEventListener('input',resizeQuestion);
 if('ResizeObserver' in window){
@@ -511,6 +595,7 @@ async function copyMuseField(id,message){
   const field=$(id);
   try{
     await navigator.clipboard.writeText(field.value);
+    toast('복사했어요.');
     $('muse-status').textContent=message;
   }catch{
     field.hidden=false;
@@ -590,6 +675,7 @@ $('schedule-form').onsubmit = async event => {
       subject:$('schedule-subject').value, count:Number($('schedule-count').value)
     });
     showSchedule(data.schedule);
+    toast('예약 설정을 저장했어요.');
     $('schedule-feedback').textContent = data.schedule.enabled
       ? '저장했어요. 예약을 만들거나 요일·시간을 변경할 때는 아래 문구를 뮤즈에 보내세요.'
       : '출제를 중지했어요. 아래 문구를 뮤즈에 보내 반복 알림도 취소하세요.';
@@ -603,6 +689,7 @@ $('schedule-copy').onclick = async () => {
   const field = $('schedule-request');
   try{
     await navigator.clipboard.writeText(field.value);
+    toast('복사했어요.');
     $('schedule-feedback').textContent = '복사했어요. 뮤즈 채팅에 붙여넣고 예약 결과를 확인하세요.';
   }catch{
     field.hidden = false;
@@ -618,6 +705,8 @@ async function updateMuseConnection(action){
   if(action)clearMuseKey();
   try{
     const data=await api('/api/muse/connection',action?{action}:undefined);
+    ++profileRequest;
+    setMuseDot(data.status);
     if(!museDialog.open)return;
     const connected=data.status==='connected';
     museDialog.dataset.state=data.status;
@@ -663,7 +752,14 @@ $('muse-disconnect').onclick=()=>{
   if(confirm('연결을 해제하면 뮤즈에서 예약 퀴즈를 가져올 수 없어요. 해제할까요?'))updateMuseConnection('disconnect');
 };
 
+function setMuseDot(status){
+  const connected=status==='connected';
+  $('muse-open').classList.toggle('connected',connected);
+  $('muse-open').setAttribute('aria-label',connected?'뮤즈 연동 · 연결됨':'뮤즈 연동');
+}
 function renderAccount(data){
+  setMuseDot(null);
+  refreshProfileMuse();
   const name = data.account_name?.trim() || '';
   const email = data.account_email?.trim() || '';
   const label = email || name || 'Google 계정';
@@ -705,7 +801,9 @@ async function refreshProfileMuse(){
   badge.textContent = 'Muse 연결 확인 중…';
   try{
     const {status} = await api('/api/muse/connection');
-    if(request !== profileRequest || !accountDialog.open)return;
+    if(request !== profileRequest)return;
+    setMuseDot(status);
+    if(!accountDialog.open)return;
     badge.dataset.state = status;
     badge.textContent = 'Muse ' + (museLabels[status] || '확인 실패');
   }catch{
@@ -858,7 +956,8 @@ for(const button of document.querySelectorAll('#navigation .nav-items button,#lo
       const p=((t-delay)/duration)%1;
       // 기호 중심에서 출발해 바깥으로 갈수록 느려지고 희미해집니다.
       const distance=reach*p*(1.45-.45*p);
-      const x=Math.cos(angle)*distance,y=Math.sin(angle)*distance;
+      const radius=effectDialog?distance:distance*.85;
+      const x=Math.cos(angle)*radius,y=Math.sin(angle)*radius;
       const light=Math.min(1,distance/7)*(1-p**3);
       if(size>1){
         glow(x,y,7,7,light*.8);
@@ -954,6 +1053,7 @@ function toggleDashboard(open){
   $('dashboard-splash')?.remove();
   $('dashboard').setAttribute('aria-busy',String(open));
   $('dashboard').hidden=!open;
+  requestAnimationFrame(updateNavLens);
   $('app').classList.toggle('dashboard-open',open);
   $('dashboard-open').setAttribute('aria-pressed',String(open));
   if(!open && dashEditing)setDashEdit(false);
@@ -1015,7 +1115,8 @@ $('dash-delete').onclick=async()=>{
         workspace=data.workspace;history=data.history;selectedHistory.clear();render();renderResources();
       }
     }
-  }catch(error){alert(error.message);}
+    toast('선택한 기록을 삭제했어요.');
+  }catch(error){toast(error.message);}
   finally{dashSaving=false;await loadDashboard(dashboardPage);}
 };
 function enableCardDrag(grid,selector,enabled,save){
@@ -1100,8 +1201,8 @@ function enableCardDrag(grid,selector,enabled,save){
 const finishDashboardDrag=enableCardDrag(dashGrid,'.dash-tile',()=>dashEditing&&!dashSaving,async cards=>{
   dashSaving=true;
   updateDashDelete();
-  try{await api('/api/dashboard/order',{items:cards.map(c=>c.record.key)});}
-  catch(error){alert(error.message);await loadDashboard(dashboardPage);}
+  try{await api('/api/dashboard/order',{items:cards.map(c=>c.record.key)});toast('기록 순서를 저장했어요.');}
+  catch(error){toast(error.message);await loadDashboard(dashboardPage);}
   finally{dashSaving=false;updateDashDelete();}
 });
 
@@ -1122,8 +1223,19 @@ function dashboardCard({source,answer,feature,key,reaction=''}){
     const body=$('dash-body');
     body.replaceChildren(element('pre','',source));
     markdown(body,answer);
-    $('dash-detail').showModal();
-    $('dash-detail').scrollTop=0;
+    const dialog=$('dash-detail');
+    const from=card.getBoundingClientRect();
+    dialog.showModal();
+    dialog.scrollTop=0;
+    const to=dialog.getBoundingClientRect();
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const x=from.left+from.width/2-to.left-to.width/2;
+      const y=from.top+from.height/2-to.top-to.height/2;
+      dialog.animate([
+        {transform:'translate('+x+'px,'+y+'px) scale('+from.width/to.width+','+from.height/to.height+')',opacity:.35},
+        {transform:'none',opacity:1}
+      ],{duration:300,easing:'cubic-bezier(.2,.8,.2,1)'});
+    }
   };
   const tile=element('div','dash-tile');
   tile.append(card);
@@ -1179,6 +1291,7 @@ function attachReaction(tile,card,key,reaction,title,isQuestion){
       try{
         const result=await api('/api/dashboard/reaction',{key,reaction:reaction===value?'':value});
         reaction=result.reaction;
+        toast(reaction?'이모지를 저장했어요.':'이모지를 해제했어요.');
         if(workspace?.key===key)workspace.reaction=reaction;
         document.querySelectorAll('.reaction-toggle').forEach(other=>{
           if(other.recordKey===key)other.syncReaction(reaction);
@@ -1187,7 +1300,7 @@ function attachReaction(tile,card,key,reaction,title,isQuestion){
           loadDashboard(dashboardPage);
         }
       }catch(error){
-        window.alert(error.message);
+        toast(error.message);
       }finally{
         toggle.disabled=false;
         refresh();
@@ -1217,7 +1330,8 @@ async function loadDashboard(page){
   const id=++dashboardRequest;
   const grid=$('dash-grid');
   const status=element('p','dash-status','학습 기록을 불러오는 중…');
-  grid.replaceChildren(status);
+  if($('dashboard-splash'))grid.replaceChildren(status);
+  else showSkeleton(grid,'학습 기록을 불러오는 중…',5);
   grid.scrollTop=0;
   $('dash-prev').disabled=$('dash-next').disabled=true;
   $('dash-number').textContent=String(page+1);
@@ -1232,10 +1346,14 @@ async function loadDashboard(page){
     $('dash-prev').disabled=page===0;
     $('dash-next').disabled=!data.more;
     if(data.cards.length)grid.replaceChildren(...data.cards.map(dashboardCard));
-    else status.textContent=reactionFilter.value?'이 이모지로 표시한 기록이 없어요.':'아직 저장된 학습 기록이 없어요.';
+    else{
+      status.textContent=reactionFilter.value?'이 이모지로 표시한 기록이 없어요.':'아직 저장된 학습 기록이 없어요.';
+      grid.replaceChildren(status);
+    }
     setDashEdit(dashEditing);
   }catch(error){
     if(id!==dashboardRequest)return;
+    grid.replaceChildren(status);
     status.textContent='학습 기록을 불러오지 못했어요. ';
     const retry=element('button','','다시 시도');
     retry.onclick=()=>loadDashboard(page);
@@ -1374,7 +1492,7 @@ function loadQuizLog(result='all'){
     section.append(element('h3','',title),list);
     groups.append(section);
     async function loadPage(page){
-      list.textContent='불러오는 중…';
+      showSkeleton(list,'풀이 기록을 불러오는 중…',3);
       list.scrollTop=0;
       try{
         const data=await api('/api/quiz/history?result='+result+'&feature='+subject+'&page='+page);
@@ -1612,4 +1730,103 @@ function startSidebarWeather(){
   refresh();
   setInterval(refresh, 900000);
   document.addEventListener('visibilitychange', refresh);
+}
+
+const toastBox=element('div','result-toast');
+toastBox.setAttribute('role','status');
+let toastTimer;
+function toast(message){
+  clearTimeout(toastTimer);
+  (document.querySelector('dialog[open]')||document.body).append(toastBox);
+  toastBox.textContent=message;
+  toastTimer=setTimeout(()=>toastBox.remove(),2400);
+}
+
+const selectionButton=element('button','selection-ask','바로 질문 ↗');
+selectionButton.type='button';
+selectionButton.hidden=true;
+document.body.append(selectionButton);
+let selectionText='';
+function hideSelection(){selectionButton.hidden=true;selectionText='';}
+document.addEventListener('selectionchange',()=>{
+  const selection=window.getSelection();
+  const root=$('conversation');
+  if(!selection.rangeCount||selection.isCollapsed||busy||featureLoading||!root.contains(selection.anchorNode)||!root.contains(selection.focusNode))return hideSelection();
+  const range=selection.getRangeAt(0);
+  const box=range.getBoundingClientRect();
+  const text=selection.toString().trim();
+  if(!text||text.length>12000||!box.width)return hideSelection();
+  selectionText=text;
+  selectionButton.hidden=false;
+  selectionButton.style.left=Math.max(8,Math.min(innerWidth-selectionButton.offsetWidth-8,box.left+(box.width-selectionButton.offsetWidth)/2))+'px';
+  selectionButton.style.top=(box.top>52?box.top-selectionButton.offsetHeight-6:box.bottom+6)+'px';
+});
+selectionButton.onpointerdown=e=>e.preventDefault();
+selectionButton.onclick=async()=>{
+  if(!selectionText||busy||featureLoading)return;
+  const selected=selectionText, draft=$('question').value;
+  hideSelection();
+  window.getSelection().removeAllRanges();
+  setQuestion(selected);
+  await ask(false);
+  if(draft)setQuestion(draft);
+};
+document.addEventListener('pointerdown',e=>{if(e.target!==selectionButton)hideSelection();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSelection();});
+window.addEventListener('resize',hideSelection);
+const scrollTimers=new WeakMap();
+document.addEventListener('scroll',event=>{
+  hideSelection();
+  const el=event.target;
+  if(!(el instanceof HTMLElement))return;
+  el.classList.add('scrolling-now');
+  clearTimeout(scrollTimers.get(el));
+  scrollTimers.set(el,setTimeout(()=>el.classList.remove('scrolling-now'),750));
+},true);
+
+const sideNav=$('navigation');
+let idleTimer,navFrame=0,navPoint,magnetIcon;
+function wakeNav(){
+  sideNav.classList.remove('nav-idle');
+  clearTimeout(idleTimer);
+  idleTimer=setTimeout(()=>sideNav.classList.add('nav-idle'),30000);
+}
+wakeNav();
+sideNav.addEventListener('focusin',wakeNav);
+sideNav.addEventListener('pointerdown',wakeNav);
+sideNav.addEventListener('pointermove',event=>{
+  wakeNav();
+  if(!glassMotion.matches)return;
+  navPoint={x:event.clientX,y:event.clientY,icon:event.target.closest('button')?.querySelector('.nav-icon')};
+  if(!navFrame)navFrame=requestAnimationFrame(moveNavEffects);
+});
+sideNav.addEventListener('pointerleave',()=>{
+  cancelAnimationFrame(navFrame);navFrame=0;
+  magnetIcon?.style.removeProperty('translate');
+  magnetIcon=null;
+});
+const scattering=new WeakSet();
+function moveNavEffects(){
+  navFrame=0;
+  const {x,y,icon}=navPoint;
+  if(magnetIcon!==icon)magnetIcon?.style.removeProperty('translate');
+  magnetIcon=icon;
+  if(icon){
+    const box=icon.getBoundingClientRect();
+    const dx=x-box.left-box.width/2,dy=y-box.top-box.height/2;
+    const strength=3/Math.max(24,Math.hypot(dx,dy));
+    icon.style.translate=dx*strength+'px '+dy*strength+'px';
+  }
+  for(const dot of sideNav.querySelectorAll('.sidebar-weather:not([data-effect=cloud]) i')){
+    if(scattering.has(dot))continue;
+    const box=dot.getBoundingClientRect();
+    const dx=box.left+box.width/2-x,dy=box.top+box.height/2-y;
+    const distance=Math.hypot(dx,dy);
+    if(distance>58)continue;
+    scattering.add(dot);
+    const shift=(1-distance/58)*20;
+    const motion=dot.animate([{translate:'0 0'},{translate:(dx<0?-shift:shift)+'px -4px',offset:.28},{translate:'0 0'}],
+      {duration:570,easing:'ease-out'});
+    motion.onfinish=motion.oncancel=()=>scattering.delete(dot);
+  }
 }

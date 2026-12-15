@@ -23,11 +23,20 @@ def connect():
     return db
 
 
+# 스트리밍 도입 전과 생성 조건이 동일한 세 버전만 이전 기록 키를 사용한다.
+STREAM_COMPAT = {
+    "9ca566e64224f95b910d53adb591ef50d1053461b6fb4e62b42cac30397e989f": "c68e568f987a6ada95e8f623ff0b8347cc0a057b58d8fecc1872b4beac13375f",
+    "394ac826b9bac5f6e8abf000108de882cbfad788c33eadebbb0df60c24a2e86e": "65d87b3cb0cab4e59e7b8c24f1c26bb8d8da6b9569a7839ef11f4da12f9dc0f3",
+    "3dc8cf5ef952b692353647b0029146c14459e44456ce9dc49868dee2efde200d": "e26b2ee5df5954d6e10958912326dc876300a617fc3edf1ce1017cf8a08e953b",
+}
+
+
 def signature(feature):
     config = {name: value for name, value in feature.__globals__.items()
               if name.endswith("PROMPT") or name in ("MODEL", "TEMPERATURE", "MAX_TOKENS", "MAX_INPUT")}
     gateway = Path(__file__).with_name("solar.py").read_text(encoding="utf-8")
-    return sha256((inspect.getsource(feature) + gateway + json.dumps(config, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
+    version = sha256((inspect.getsource(feature) + gateway + json.dumps(config, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
+    return STREAM_COMPAT.get(version, version)
 
 
 def identity(feature, inputs):

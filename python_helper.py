@@ -45,7 +45,7 @@ def adapt_python_heading(source, answer):
                   "### " + heading, answer, count=1)
 
 
-def explain_python(source, history=(), question=None):
+def explain_python(source, history=(), question=None, *, stream=False):
     if not source.strip():
         raise ValueError("파이썬 코드나 키워드를 입력해 주세요.")
     if len(source) > MAX_INPUT:
@@ -59,7 +59,10 @@ def explain_python(source, history=(), question=None):
         messages.extend(list(history[:1]))
         messages.extend(list(history[1:])[-12:])
         messages.append({"role": "user", "content": question.strip()})
-    result = chat(messages, model="solar-mini-4", temperature=0.3, max_tokens=1600)
+    options = dict(model="solar-mini-4", temperature=0.3, max_tokens=1600)
+    if stream:
+        return chat(messages, stream=True, **options)
+    result = chat(messages, **options)
     answer = result["choices"][0]["message"]["content"]
     if not isinstance(answer, str) or not answer.strip():
         raise ValueError("답변이 비어 있습니다.")

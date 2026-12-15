@@ -41,12 +41,15 @@ KEY_HELP = ".env 파일에 UPSTAGE_API_KEY=키 한 줄을 적고 저장합니다
 
 
 # 바꿀 자리: 기능 함수 두 자리. 기능 1 은 예시입니다. 기능 2 는 같은 모양으로 이 아래에 만듭니다
-def feature_1(text):
+def feature_1(text, *, stream=False):
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": text.strip()},
     ]
-    result = chat(messages, model=MODEL, temperature=TEMPERATURE, max_tokens=MAX_TOKENS)
+    options = dict(model=MODEL, temperature=TEMPERATURE, max_tokens=MAX_TOKENS)
+    if stream:
+        return chat(messages, stream=True, **options)
+    result = chat(messages, **options)
     return result["choices"][0]["message"]["content"]
 
 
@@ -71,12 +74,15 @@ Git 명령어와 무관한 입력에는 '이 앱은 Git·GitHub를 설명합니�
 최종 점검: 첫 항목은 150자 이내, 비유는 60자 이내, 예시는 코드 2~4줄이다. 같은 내용을 반복하지 않는다."""
 
 
-def feature_2(command):
+def feature_2(command, *, stream=False):
     messages = [
         {"role": "system", "content": COMMAND_SYSTEM_PROMPT},
         {"role": "user", "content": command.strip()},
     ]
-    result = chat(messages, model=MODEL, temperature=TEMPERATURE, max_tokens=MAX_TOKENS)
+    options = dict(model=MODEL, temperature=TEMPERATURE, max_tokens=MAX_TOKENS)
+    if stream:
+        return chat(messages, stream=True, **options)
+    result = chat(messages, **options)
     return result["choices"][0]["message"]["content"]
 
 
