@@ -37,6 +37,39 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.client.get(url).json["effect"], "snow")
         self.assertEqual(get.call_args_list[0].args[0], "https://ipinfo.io/loc")
 
+    @patch("web_server.store.load_workspace")
+    @patch("web_server.chat")
+    def test_diagram(self, chat, load):
+        from learning_store import identity
+        body = dict(feature="python", key=identity(FEATURES["python"], ("print",))[0], index=2)
+        def diagram():
+            return self.client.post("/api/diagram", json=body, headers={"X-CSRF-Token":"csrf"})
+        self.assertEqual(diagram().status_code, 401)
+        self.login()
+        load.return_value = {"source":"print", "history":[
+            {"role":"assistant","content":"첫 해설"}, {"role":"user","content":"추가 질문"},
+            {"role":"assistant","content":"추가 해설"}]}
+        import json
+        result = dict(type="tree", title="출력", nodes=[
+            dict(label="sep", detail="구분자"), dict(label="end", detail="끝 문자")])
+        chat.return_value = {"choices":[{"message":{"content":json.dumps(result)}}]}
+        self.assertEqual(diagram().json, result)
+        self.assertEqual(chat.call_args.args[0][-1]["content"], "추가 해설")
+        result.update(type="flow", nodes=[dict(label=str(i), detail="단계") for i in range(5)])
+        chat.return_value = {"choices":[{"message":{"content":json.dumps(result)}}]}
+        self.assertEqual(diagram().json, result)
+        chat.return_value = {"choices":[{"message":{"content":'{"type":"tree","nodes":[]}'}}]}
+        self.assertEqual(diagram().status_code, 502)
+        body["index"] = 1
+        self.assertEqual(diagram().status_code, 400)
+        body.update(feature="command", index=0)
+        self.assertEqual(diagram().status_code, 409)
+        body["key"] = identity(FEATURES["command"], ("print",))[0]
+        load.return_value = {"source":"print","answer":"Git 해설"}
+        chat.side_effect = RuntimeError()
+        self.assertEqual(diagram().status_code, 502)
+        self.assertEqual(chat.call_args.args[0][-1]["content"], "Git 해설")
+
     def test_feedback_reuses_delivery_key_on_retry(self):
         import requests
 

@@ -343,3 +343,6 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-14 | 질문 옆에서 오른쪽으로 이모지 선택창 열기 | web/app.js, web/app.css, web_server.py, test_web.py, README.md | 원 질문과 후속 질문에서 대시보드 카드의 감정표현 선택·변경·해제 및 동기화 |
 | 2026-12-15 | 이모지와 오답을 반영한 복습 퀴즈 설계 | docs/superpowers/specs/2026-12-15-quiz-design.md, README.md | 출제 비율과 검토 및 재도전 흐름 정리 |
 | 2026-12-15 | 맞춤형 복습 퀴즈 구현 | quiz.py, web_server.py, web/index.html, web/app.js, web/app.css, deployment/prepare.py, test_quiz.py | 학습 기록 기반 4지선다 생성과 검토, 계정별 오답 복습, 해설과 재도전 추가 |
+| 2026-12-15 | 질문 임시보관과 한 줄 요약 | web/app.js, web/app.css, web_server.py, test_web.py | 탭 내 과목별 질문 초안 유지와 Solar 해설 요약 및 원문 전환 추가 |
+| 2026-12-16 | 한 줄 요약을 다이어그램으로 변경 | web/app.js, web/app.css, web_server.py, test_web.py | 해설별 흐름도와 개념도 생성 및 원문 전환 |
+| 2026-12-16 | 다이어그램 가독성 개선 | web/app.js, web/app.css, web_server.py | 원문 위에서 펼치고 접기, 단계 번호와 짧은 설명 및 단어 단위 줄바꿈 적용 |

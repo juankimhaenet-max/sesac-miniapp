@@ -53,8 +53,52 @@ function markdown(parent,text){
   }
   if(code)code.textContent=lines.join('\n');
 }
-function renderAnswer(text, first=false){
-  const container=$('conversation');
+function drawDiagram(panel,{type,title,nodes}){
+  panel.dataset.layout=type;
+  const list=element(type==='flow'?'ol':'ul','diagram-list');
+  for(const {label,detail} of nodes){
+    const node=element('li','diagram-node');
+    node.append(element('strong','',label),element('span','',detail));
+    list.append(node);
+  }
+  panel.replaceChildren(element('h3','',title),list);
+}
+
+function renderAnswer(text, index=0){
+  const first=index===0;
+  const request={feature:current,key:workspace.key,index};
+  const controls=element('div','diagram-controls');
+  const toggle=element('button','','다이어그램 펼치기');
+  toggle.setAttribute('aria-expanded','false');
+  toggle.type='button';
+  const status=element('span');
+  status.setAttribute('role','status');
+  controls.append(toggle,status);
+  $('conversation').append(controls);
+  const container=element('div','answer-original');
+  const diagram=element('section','answer-diagram');
+  const drawer=element('div','diagram-drawer');
+  const clip=element('div','diagram-clip');
+  drawer.id='diagram-'+index;
+  toggle.setAttribute('aria-controls',drawer.id);
+  drawer.inert=true;
+  clip.append(diagram);
+  drawer.append(clip);
+  $('conversation').append(drawer,container);
+  toggle.onclick=async()=>{
+    if(!diagram.childElementCount){
+      toggle.disabled=true;
+      toggle.textContent='다이어그램 생성 중…';
+      status.textContent='';
+      try{drawDiagram(diagram,await api('/api/diagram',request));}
+      catch(error){status.textContent=error.message;toggle.textContent='다시 만들기';return;}
+      finally{toggle.disabled=false;}
+    }
+    const open=drawer.classList.toggle('is-open');
+    drawer.inert=!open;
+    toggle.setAttribute('aria-expanded',String(open));
+    toggle.textContent=open?'다이어그램 접기':'다이어그램 펼치기';
+  };
   const sections=text.split(/^###\s+/m);
   if(first&&sections.length>=3){
     if(sections[0].trim()){const intro=element('div','assistant-message');markdown(intro,sections[0]);container.append(intro);}
@@ -80,9 +124,9 @@ function render(){
     if(current==='python'){
       workspace.history.forEach((item,index)=>{
         if(item.role==='user')container.append(question(item.content));
-        else renderAnswer(item.content,index===0);
+        else renderAnswer(item.content,index);
       });
-    }else renderAnswer(workspace.answer,true);
+    }else renderAnswer(workspace.answer);
   }
   $('mode').hidden=current!=='python';$('mode').querySelector('[value=follow]').disabled=!workspace;
   $('mode').value=workspace&&current==='python'?'follow':'new';
@@ -214,12 +258,15 @@ function setBusy(value){
   updateHistoryTools();
   if(!value)notice($('notice').textContent,$('notice').classList.contains('error'));
 }
+const drafts=new Map();
 async function selectFeature(name){
   if(busy||!Object.hasOwn(names,name))return;
   const token=++generation;
   historyEditing=false;selectedHistory.clear();
+  drafts.set(current,{text:$('question').value,mode:featureLoading?drafts.get(current)?.mode:$('mode').value});
+  const draft=drafts.get(name);
   featureLoading=true;current=name;workspace=null;examples={};history=[];
-  $('feature-name').textContent=names[name];$('context-label').textContent=names[name];setQuestion('');$('filter').value='';
+  $('feature-name').textContent=names[name];$('context-label').textContent=names[name];setQuestion(draft?.text??'');$('filter').value='';
   document.querySelectorAll('[data-feature]').forEach(el=>{el.classList.toggle('active',el.dataset.feature===name);el.setAttribute('aria-current',el.dataset.feature===name?'page':'false');});
   render();renderResources();setBusy(false);requestAnimationFrame(updateNavLens);notice('학습 기록을 불러오는 중…');
   let data,error;
@@ -227,13 +274,15 @@ async function selectFeature(name){
   if(token!==generation)return;
   featureLoading=false;
   if(data)({workspace,examples,history}=data);
-  render();renderResources();setBusy(false);notice(error?error.message:'',!!error);
+  render();
+  if(name==='python' && draft?.text && draft.mode==='new')$('mode').value='new';
+  resizeQuestion();renderResources();setBusy(false);notice(error?error.message:'',!!error);
 }
 async function ask(follow){
   if(busy||featureLoading)return;const text=$('question').value;if(!text.trim()){setBusy(true);try{await api('/api/ask',{feature:current,text,follow:false});}catch(error){notice(error.message,true);}finally{workspace=null;render();renderResources();setBusy(false);}return;}if(text.length>12000){notice('입력은 12,000자 이내로 줄여 주세요.',true);return;}
   const token=++generation;setBusy(true);notice('답변을 만들고 있어요…');$('notice').classList.add('loading');
   if(!follow){workspace=null;render();}
-  try{const data=await api('/api/ask',{feature:current,text,follow:!!follow});if(token!==generation)return;workspace=data.workspace;history=data.history;setQuestion('');render();renderResources();notice(data.cached?'저장한 답변을 불러왔어요.':'답변과 학습 기록을 저장했어요.');$('conversation').scrollTop=follow?$('conversation').scrollHeight:0;}
+  try{const data=await api('/api/ask',{feature:current,text,follow:!!follow});if(token!==generation)return;workspace=data.workspace;history=data.history;drafts.delete(current);setQuestion('');render();renderResources();notice(data.cached?'저장한 답변을 불러왔어요.':'답변과 학습 기록을 저장했어요.');$('conversation').scrollTop=follow?$('conversation').scrollHeight:0;}
   catch(error){if(token===generation)notice(error.message,true);}
   finally{$('notice').classList.remove('loading');setBusy(false);$('question').focus();}
 }
@@ -691,14 +740,14 @@ window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==accountPopup||!accountPending||event.data?.type!=='instep-account-switch')return;
   if(event.data.status==='success'){
     finishAccountPopup();++generation;workspace=null;history=[];examples={};
-    $('conversation').replaceChildren();$('history').replaceChildren();setQuestion('');
+    $('conversation').replaceChildren();$('history').replaceChildren();drafts.clear();setQuestion('');
     $('app').hidden=true;location.reload();
   }else if(event.data.status==='cancelled')finishAccountPopup('계정 전환을 취소했거나 로그인하지 못했어요. 현재 계정은 유지됩니다.');
 });
 $('confirm-logout').onclick=async()=>{
   if(busy||accountPending)return;
   $('confirm-logout').disabled=true;
-  try{await api('/auth/logout',{});workspace=null;history=[];examples={};$('conversation').replaceChildren();$('history').replaceChildren();setQuestion('');location.assign('/');}
+  try{await api('/auth/logout',{});workspace=null;history=[];examples={};$('conversation').replaceChildren();$('history').replaceChildren();drafts.clear();setQuestion('');location.assign('/');}
   catch(error){$('account-status').textContent=error.message;$('confirm-logout').disabled=false;}
 };
 (async()=>{try{const data=await api('/api/session');csrf=data.csrf;if(!data.authenticated){showLogin(data.configured);if(new URLSearchParams(location.search).has('login'))$('login-status').textContent='로그인을 마치지 못했어요. Google로 로그인을 다시 눌러 주세요.';return;}renderAccount(data);startSidebarWeather();$('login').hidden=true;$('app').hidden=false;await selectFeature('python');}catch{$('login').hidden=false;$('login-status').textContent='서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.';}})();
