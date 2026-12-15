@@ -1,4 +1,5 @@
 """HTML 앱용 Python API. OAuth와 비밀 키는 서버에서 처리합니다."""
+from datetime import datetime, timezone
 from functools import wraps
 from hashlib import sha256
 import hmac
@@ -255,7 +256,30 @@ def create_app(config=None):
         else:
             misses[q["key"]] = q["question"]
         cloud.save_workspace("quiz_misses", "v1", misses)
+        now = datetime.now(timezone.utc)
+        entry = {k:q[k] for k in ("feature", "question", "code", "options", "correct", "reasons") if k in q}
+        entry.update(choice=choice, answered=now.isoformat(),
+                     result="correct" if choice == q["correct"] else "wrong")
+        cloud.save_workspace("quizlog_" + now.strftime("%Y%m%d%H%M%S%f") + secrets.token_hex(6), "v1", entry)
         return jsonify(q)
+
+    @app.get("/api/quiz/history")
+    @protected
+    def quiz_history():
+        page = int(request.args.get("page", "0"))
+        result = request.args.get("result", "all")
+        if not 0 <= page <= 100000 or result not in ("all", "correct", "wrong"):
+            raise ValueError("퀴즈 기록 조건을 확인해 주세요.")
+        query = {"feature": "like.quizlog_*", "signature": "eq.v1", "select": "state",
+                 "order": "feature.desc", "offset": page * 20, "limit": 21}
+        subject = request.args.get("feature", "all")
+        if subject != "all":
+            feature(subject)
+            query["state->>feature"] = "eq." + subject
+        if result != "all":
+            query["state->>result"] = "eq." + result
+        rows = store.storage.get().request("GET", "learning_workspaces", query)
+        return jsonify(items=[row["state"] for row in rows[:20]], more=len(rows)>20)
 
     @app.get("/api/dashboard")
     @protected

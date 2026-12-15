@@ -498,3 +498,23 @@ nav #quiz-open .quiz-wordmark{width:36px;height:22px;overflow:visible;fill:curre
 #account-email{display:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
 #logout{margin-top:0}
 @media(min-width:1181px){.nav-open #account-indicator{justify-content:flex-start;padding:0 12px}.nav-open #account-email{display:block}}
+
+#quiz-panel.quiz-log{width:min(100%,900px);font-size:14px}
+.log-head,.log-option{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.log-head{margin-bottom:18px}
+.log-head h2{margin:0 auto 0 0}
+#quiz-panel .log-head button{padding:6px 11px;margin:0}
+#quiz-panel .log-head [aria-pressed=true]{background:#eee;color:#191919}
+.log-groups{display:grid;grid-template-rows:repeat(3,minmax(140px,1fr));height:clamp(444px,calc(100dvh - 230px),840px);gap:12px}
+.log-section{display:flex;flex-direction:column;min-width:0;padding:12px 14px;border:1px solid #ffffff16;border-radius:17px;background:#0002}
+.log-section h3{font-size:15px;color:#d3e3fb;margin:0 0 6px}
+.log-list{overflow:auto;scrollbar-width:thin;color:#bbb;font-size:13px}
+.log-row time{font-size:11px;color:#aaa;white-space:nowrap}
+.log-row span{color:#eee;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#quiz-panel .log-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;text-align:left;padding:8px 10px;margin:3px 0;line-height:1.55}
+.log-row strong{font-size:12px;white-space:nowrap}
+.log-ok{color:#93dabe}.log-miss{color:#ffa6a6}
+.log-option{padding:10px 12px;background:#ffffff09;border-radius:10px;margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.log-option strong{margin-left:auto;font-size:13px}
+@media(max-width:600px){#quiz-panel .log-row{grid-template-columns:auto 1fr;gap:4px 10px}.log-row span{grid-column:1/-1;grid-row:2}.log-row time{justify-self:end}}
+@media(max-height:720px){#navigation{overflow-y:auto;scrollbar-width:none;gap:6px}#navigation .nav-items{margin-top:8px;gap:4px}}

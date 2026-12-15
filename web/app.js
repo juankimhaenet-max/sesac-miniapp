@@ -996,6 +996,7 @@ function closeQuiz(){
   $('quiz').hidden=true;
   $('app').classList.remove('quiz-open');
   $('quiz-open').classList.remove('active');
+  $('quiz-history').classList.remove('active');
   document.querySelector('[data-feature="'+current+'"]').classList.add('active');
   requestAnimationFrame(updateNavLens);
 }
@@ -1011,18 +1012,79 @@ function quizIntro(){
     element('p','','내가 헷갈린 개념부터 다시 풀어보세요. 지난 오답과 표시한 기록을 먼저 고르고, 다른 주제도 섞어 최대 5문제를 만들어요.'),
     quizButton('내 기록으로 시작하기',startQuiz,'quiz-primary'));
 }
-$('quiz-open').onclick=()=>{
+function openQuizView(id){
   if(busy)return;
-  if(!$('quiz').hidden){closeQuiz();return;}
+  if($(id).classList.contains('active')){closeQuiz();return;}
   toggleDashboard(false);
   setResources(false);
   $('app').classList.add('quiz-open');
   $('quiz').hidden=false;
   document.querySelectorAll('[data-feature]').forEach(el=>el.classList.remove('active'));
-  $('quiz-open').classList.add('active');
+  $(id).classList.add('active');
   requestAnimationFrame(updateNavLens);
-  quizIntro();
-};
+  const log=id==='quiz-history';
+  $('quiz').setAttribute('aria-label',$(id).getAttribute('aria-label'));
+  quizPanel.classList.toggle('quiz-log',log);
+  if(log)loadQuizLog();else quizIntro();
+}
+for(const id of ['quiz-open','quiz-history'])$(id).onclick=()=>openQuizView(id);
+
+function showAttempt(q,date){
+  const body=$('dash-body');
+  body.replaceChildren(element('small','',date+' · '+names[q.feature]),element('h3','',q.question));
+  if(q.code)body.append(element('pre','',q.code));
+  q.options.forEach((option,i)=>{
+    const label=[i===q.choice?'내 선택':'',i===q.correct?'정답':''].filter(Boolean).join(' · ');
+    const row=element('div','log-option',(i+1)+'. '+option);
+    if(label)row.append(element('strong',i===q.correct?'log-ok':'log-miss',label));
+    body.append(row);
+  });
+  body.append(element('h3','','해설'));
+  if(q.choice!==q.correct)markdown(body,'**내 선택** · '+q.reasons[q.choice]);
+  markdown(body,'**정답** · '+q.reasons[q.correct]);
+  $('dash-detail').showModal();
+  $('dash-detail').scrollTop=0;
+}
+function loadQuizLog(result='all'){
+  const run=++quizRun;
+  const head=element('div','log-head');
+  head.append(element('h2','','Quiz History'));
+  for(const [key,label] of Object.entries({all:'전체',correct:'정답',wrong:'오답'})){
+    const b=quizButton(label,()=>loadQuizLog(key));
+    b.setAttribute('aria-pressed',String(key===result));
+    head.append(b);
+  }
+  const groups=element('div','log-groups');
+  quizPanel.replaceChildren(head,groups);
+  $('quiz').scrollTop=0;
+  for(const [subject,title] of Object.entries({python:'파이썬',command:'Git 명령어',task:'작업순서'})){
+    const section=element('section','log-section');
+    const list=element('div','log-list');
+    section.append(element('h3','',title),list);
+    groups.append(section);
+    async function loadPage(page){
+      list.textContent='불러오는 중…';
+      list.scrollTop=0;
+      try{
+        const data=await api('/api/quiz/history?result='+result+'&feature='+subject+'&page='+page);
+        if(run!==quizRun)return;
+        list.textContent=data.items.length?'':'해당하는 풀이 기록이 없어요.';
+        for(const q of data.items){
+          const date=new Date(q.answered).toLocaleDateString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit'});
+          const row=quizButton('',()=>showAttempt(q,date),'log-row');
+          const ok=q.choice===q.correct;
+          row.append(element('strong',ok?'log-ok':'log-miss',ok?'✓ 정답':'✕ 오답'),element('span','',q.question),element('time','',date));
+          list.append(row);
+        }
+        if(page)list.append(quizButton('이전',()=>loadPage(page-1)));
+        if(data.more)list.append(quizButton('다음',()=>loadPage(page+1)));
+      }catch(error){
+        if(run===quizRun)list.replaceChildren(element('p','',error.message),quizButton('다시 시도',()=>loadPage(page)));
+      }
+    }
+    loadPage(0);
+  }
+}
 async function startQuiz(){
   const run=++quizRun;
   quizPanel.replaceChildren(window.instepSplash.create('학습 기록을 바탕으로 문제를 만들고 검토하고 있어요.'));
