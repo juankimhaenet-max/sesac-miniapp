@@ -216,7 +216,7 @@ function setBusy(value){
 }
 async function selectFeature(name){
   if(busy||!Object.hasOwn(names,name))return;
-  const token=++generation,minimum=new Promise(resolve=>setTimeout(resolve,1000));
+  const token=++generation;
   historyEditing=false;selectedHistory.clear();
   featureLoading=true;current=name;workspace=null;examples={};history=[];
   $('feature-name').textContent=names[name];$('context-label').textContent=names[name];setQuestion('');$('filter').value='';
@@ -224,7 +224,6 @@ async function selectFeature(name){
   render();renderResources();setBusy(false);requestAnimationFrame(updateNavLens);notice('학습 기록을 불러오는 중…');
   let data,error;
   try{data=await api('/api/state?feature='+name);}catch(failure){error=failure;}
-  await minimum;
   if(token!==generation)return;
   featureLoading=false;
   if(data)({workspace,examples,history}=data);
@@ -853,12 +852,10 @@ for(const button of document.querySelectorAll('#navigation .nav-items button,#lo
 
 const topics={python:'Python',task:'Git 작업순서',command:'Git 명령어'};
 let dashboardPage=0, topic='all', dashboardRequest=0;
-let dashboardSplashTimer;
 
 function toggleDashboard(open){
   closeQuiz();
   dashboardRequest++;
-  clearTimeout(dashboardSplashTimer);
   $('dashboard').hidden=!open;
   $('app').classList.toggle('dashboard-open',open);
   $('dashboard-open').setAttribute('aria-pressed',String(open));
@@ -868,7 +865,6 @@ function toggleDashboard(open){
     const splash=window.instepSplash.create();
     splash.id='dashboard-splash';
     $('dashboard').append(splash);
-    dashboardSplashTimer=setTimeout(()=>splash.remove(),1000);
     loadDashboard(0);
   }else{
     $('dashboard-splash')?.remove();
@@ -1148,6 +1144,8 @@ async function loadDashboard(page){
     const retry=element('button','','다시 시도');
     retry.onclick=()=>loadDashboard(page);
     status.append(retry);
+  }finally{
+    if(id===dashboardRequest)$('dashboard-splash')?.remove();
   }
 }
 $('dashboard-open').onclick=()=>toggleDashboard($('dashboard').hidden);
