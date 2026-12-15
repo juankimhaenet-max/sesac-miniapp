@@ -297,9 +297,25 @@ const pythonWords=[
   'for', 'in', 'if', 'elif', 'else', 'while', 'def', 'return', 'break', 'continue', 'pass',
   'try', 'except', 'finally', 'raise', 'import', 'from', 'as', 'with', 'class', 'lambda',
   'and', 'or', 'not', 'is', 'yield', 'assert', 'async', 'await', 'del', 'global', 'nonlocal',
-  'True', 'False', 'None'
+  'True', 'False', 'None', 'match', 'case',
+  ...'aiter anext ascii bin breakpoint bytearray bytes callable classmethod compile complex delattr dir eval exec frozenset getattr globals hasattr hash hex id issubclass iter locals memoryview next object oct property slice staticmethod vars setattr'.split(' ').map(name=>name+'()'),
+  ...'ArithmeticError AssertionError AttributeError EOFError Exception FileNotFoundError ImportError IndexError KeyError ModuleNotFoundError NameError OSError OverflowError RuntimeError StopIteration SyntaxError TypeError ValueError ZeroDivisionError'.split(' '),
+  ...'collections itertools functools pathlib json csv re math statistics random datetime time os sys argparse hashlib typing dataclasses logging requests pandas numpy'.split(' ')
 ];
-const methods='split strip join replace startswith endswith lower upper find format append extend insert pop remove sort reverse count index copy clear get keys values items update add read write'.split(' ').map(name=>name+'()');
+const methods='split strip join replace startswith endswith lower upper find format append extend insert pop remove sort reverse count index copy clear get keys values items update add read write splitlines rsplit lstrip rstrip removeprefix removesuffix capitalize casefold title swapcase center ljust rjust zfill isalnum isalpha isdecimal isdigit isidentifier islower isnumeric isspace istitle isupper partition rpartition rfind rindex encode format_map translate setdefault popitem fromkeys discard difference intersection union symmetric_difference issubset issuperset isdisjoint difference_update intersection_update symmetric_difference_update readline readlines writelines seek tell flush close exists is_file is_dir read_text write_text mkdir glob rglob resolve joinpath with_suffix'.split(' ').map(name=>name+'()');
+const pythonModules={
+  json:'load loads dump dumps', re:'search match fullmatch findall finditer sub split compile',
+  math:'sqrt ceil floor factorial gcd lcm isclose sin cos radians log log10',
+  random:'random randint randrange choice choices sample shuffle seed uniform',
+  pathlib:'Path PurePath', collections:'Counter defaultdict deque namedtuple OrderedDict',
+  itertools:'chain product permutations combinations count cycle repeat islice',
+  functools:'reduce partial lru_cache cache wraps', csv:'reader writer DictReader DictWriter',
+  datetime:'date datetime time timedelta timezone', time:'sleep time monotonic perf_counter',
+  os:'getcwd listdir makedirs mkdir getenv remove rename walk', 'os.path':'join exists isfile isdir basename dirname splitext',
+  statistics:'mean median mode stdev variance', logging:'debug info warning error exception basicConfig',
+  requests:'get post put patch delete request Session', pandas:'read_csv read_excel DataFrame Series concat merge',
+  numpy:'array arange zeros ones linspace reshape mean sum',
+};
 const suggestionList=element('div','python-options');
 suggestionList.id='python-options';
 suggestionList.hidden=true;
@@ -364,7 +380,15 @@ const gitOptions={
   reset:'--soft --mixed',revert:'--no-edit --abort --continue',show:'--stat --name-only',
   rebase:'-i --continue --abort',tag:'-a -l',config:'--list --global --local',
   rm:'--cached',mv:'--dry-run',blame:'-L',reflog:'show','cherry-pick':'--continue --abort',
-  help:'-a',version:''
+  help:'-a -g',version:'',bisect:'start good bad reset log run',worktree:'add list move remove prune',
+  submodule:'add init update status sync',clean:'-n -d -x',grep:'-n -i --cached',
+  describe:'--tags --always --dirty',shortlog:'-s -n',archive:'--format --output',
+  'ls-files':'--stage --others --exclude-standard','ls-remote':'--heads --tags',
+  'rev-parse':'--show-toplevel --short --abbrev-ref','merge-base':'--is-ancestor',
+  'range-diff':'', 'format-patch':'--stdout', am:'--continue --abort --skip',
+  bundle:'create verify list-heads', notes:'add show list', 'sparse-checkout':'init set add list disable',
+  maintenance:'run start stop', fsck:'--full', gc:'--auto', var:'-l', credential:'fill approve reject',
+  'check-ignore':'-v', 'cherry':'-v', 'show-ref':'--heads --tags'
 };
 function gitCandidates(line){
   const token=line.trimStart().replace(/[ \t]+/g,' ');
@@ -391,7 +415,10 @@ function suggestCode(){
     const match=line.match(/(\.)([a-zA-Z_]*)$|(?:^|[\s(=,:+*/-])([a-zA-Z_]\w*)$/);
     if(!match)return;
     token=match[2]??match[3];
-    words=match[1]?methods:pythonWords;
+    const receiver=match[1] && line.slice(0,match.index).match(/[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*$/)?.[0];
+    words=receiver && Object.hasOwn(pythonModules,receiver)
+      ?pythonModules[receiver].split(' ').map(name=>name+'()')
+      :match[1]?methods:pythonWords;
   }
   suggestionList.setAttribute('aria-label',current==='command'?'Git 명령어 추천':'파이썬 코드 추천');
   suggestions=words.filter(word=>word.startsWith(token)&&word.length>token.length)
