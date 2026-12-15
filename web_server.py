@@ -105,7 +105,36 @@ def create_app(config=None):
         cloud = store.storage.get()
         digest = cloud.load_workspace("muse_key", "v2")
         verified = digest and cloud.load_workspace("muse_verified_" + digest, "v1")
-        return jsonify(status="connected" if verified else "pending" if digest else "disconnected")
+        schedule = cloud.load_workspace("muse_schedule", "v1") if verified else None
+        return jsonify(status="connected" if verified else "pending" if digest else "disconnected",
+                       schedule=schedule)
+
+    @app.post("/api/muse/schedule")
+    @protected
+    def save_muse_schedule():
+        cloud = store.storage.get()
+        digest = cloud.load_workspace("muse_key", "v2")
+        if not digest or not cloud.load_workspace("muse_verified_" + digest, "v1"):
+            return jsonify(error="먼저 뮤즈 연결을 확인해 주세요."), 409
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or type(data.get("enabled")) is not bool:
+            raise ValueError("예약 설정을 확인해 주세요.")
+        days, time = data.get("days"), data.get("time")
+        if (not isinstance(days, list) or not 1 <= len(days) <= 7
+                or any(type(day) is not int or day not in range(7) for day in days)
+                or len(set(days)) != len(days)):
+            raise ValueError("예약 요일을 선택해 주세요.")
+        if not isinstance(time, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", time):
+            raise ValueError("예약 시각을 확인해 주세요.")
+        subject, count = data.get("subject"), data.get("count")
+        if subject != "all":
+            feature(subject)
+        if type(count) is not int or not 1 <= count <= 5:
+            raise ValueError("문제 수는 1~5개로 정해 주세요.")
+        schedule = dict(enabled=data["enabled"], days=sorted(days), time=time,
+                        subject=subject, count=count)
+        cloud.save_workspace("muse_schedule", "v1", schedule)
+        return jsonify(schedule=schedule)
 
     @app.post("/api/muse/connection")
     @protected
@@ -168,7 +197,12 @@ def create_app(config=None):
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             raise ValueError("퀴즈 설정을 확인해 주세요.")
-        subject, count, run_id = data.get("subject", "all"), data.get("count"), data.get("run_id")
+        schedule = cloud.load_workspace("muse_schedule", "v1")
+        if schedule and not schedule["enabled"]:
+            return jsonify(error="INSTEP에서 뮤즈 퀴즈 예약을 껐어요."), 409
+        settings = schedule or data
+        subject, count = settings.get("subject", "all"), settings.get("count")
+        run_id = data.get("run_id")
         if subject != "all":
             feature(subject)
         if type(count) is not int or not 1 <= count <= 5:
@@ -194,7 +228,7 @@ def create_app(config=None):
             state = dict(questions=questions, subject=subject, count=count)
             cloud.insert_workspace(storage_key, "v1", state)
             state = cloud.load_workspace(storage_key, "v1")
-        if state["subject"] != subject or state["count"] != count:
+        if not schedule and (state["subject"] != subject or state["count"] != count):
             return jsonify(error="같은 실행 ID에 다른 설정이 이미 저장되어 있어요."), 409
         if created or not cloud.load_workspace("muse_latest_quiz", "v1"):
             cloud.save_workspace("muse_latest_quiz", "v1", round_id)

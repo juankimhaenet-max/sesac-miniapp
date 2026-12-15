@@ -41,11 +41,26 @@
 </div>
 <p id="muse-local" hidden>연결은 배포된 INSTEP에서 시작해 주세요.</p>
 <div id="muse-ready" hidden>
-<div class="muse-summary">
-<strong>맞춤 퀴즈 예약</strong>
-<p>뮤즈에게 원하는 요일과 시간, 과목, 문제 수를 말해 보세요. 풀이 결과는 퀴즈 기록에 저장돼요.</p>
-<div class="muse-example">“평일 아침 8시에 파이썬 퀴즈 3문제씩 내줘.”</div>
-</div>
+<form class="muse-summary" id="schedule-form">
+<label class="schedule-line"><strong>맞춤 퀴즈 예약</strong><input type="checkbox" role="switch" id="schedule-enabled"></label>
+<fieldset id="schedule-options">
+<legend>반복 요일</legend>
+<div id="schedule-days"></div>
+<label class="schedule-line">시간 (한국 기준)<input id="schedule-time" type="time" required></label>
+<label class="schedule-line">과목<select id="schedule-subject">
+<option value="all">전체 과목</option><option value="python">파이썬</option>
+<option value="command">Git 명령어</option><option value="task">작업순서</option>
+</select></label>
+<label class="schedule-line">문제 수<select id="schedule-count">
+<option value="1">1문제</option><option value="2">2문제</option><option value="3">3문제</option>
+<option value="4">4문제</option><option value="5">5문제</option>
+</select></label>
+</fieldset>
+<button id="schedule-save" type="submit">설정 저장</button>
+<p id="schedule-feedback" role="status"></p>
+<button type="button" id="schedule-copy" hidden>뮤즈 예약 문구 복사</button>
+<textarea id="schedule-request" aria-label="예약 문구" readonly hidden></textarea>
+</form>
 </div>
 <details id="muse-setup" hidden>
 <summary>연결 설정</summary>

@@ -61,7 +61,21 @@ class WebTests(unittest.TestCase):
                            if account == owner and key.startswith("quizlog_")]
                 self.assertEqual(len(entries), 1)
                 self.assertEqual(entries[0]["result"], "wrong")
+                schedule_path = "/api/muse/schedule"
+                schedule = dict(enabled=True, days=[0, 2], time="08:30", subject="command", count=1)
+                for invalid in (dict(days=[]), dict(time="24:00"), dict(count=6), dict(subject="unknown")):
+                    response = self.client.post(schedule_path, json={**schedule, **invalid}, headers=csrf)
+                    self.assertEqual(response.status_code, 400)
+                self.assertEqual(self.client.post(schedule_path, json=schedule, headers=csrf).status_code, 200)
+                self.assertEqual(self.client.get(path).json["schedule"], schedule)
+                payload.update(run_id="next", count=3)
+                self.assertEqual(self.client.post(endpoint, json=payload, headers=auth).status_code, 200)
+                self.assertEqual(create.call_args.args[2:], ("command", 1))
+                schedule["enabled"] = False
+                self.client.post(schedule_path, json=schedule, headers=csrf)
+                self.assertEqual(self.client.post(endpoint, json=payload, headers=auth).status_code, 409)
             self.login("b" * 64)
+            self.assertIsNone(self.client.get(path).json["schedule"])
             self.assertEqual(self.client.get(path).json["status"], "disconnected")
             self.login(owner)
             replacement = self.client.post(path, json={"action": "issue"}, headers=csrf).json["token"]

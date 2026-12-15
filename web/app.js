@@ -445,6 +445,86 @@ function clearMuseKey(){
   $('muse-copy-token').hidden=true;
   $('muse-fields').hidden=true;
 }
+const weekdays = Array.from('월화수목금토일');
+const scheduleDays = weekdays.map(day => {
+  const button = element('button', '', day);
+  button.type = 'button';
+  button.setAttribute('aria-label', day + '요일');
+  button.onclick = () => {
+    button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+    scheduleChanged();
+  };
+  $('schedule-days').append(button);
+  return button;
+});
+
+function scheduleChanged(){
+  $('schedule-options').disabled = !$('schedule-enabled').checked;
+  $('schedule-copy').hidden = true;
+  $('schedule-request').hidden = true;
+  $('schedule-feedback').textContent = $('schedule-enabled').checked
+    ? '과목과 문제 수는 다음 출제부터 적용돼요. 요일과 시간은 저장 후 뮤즈에 문구를 보내 변경하세요.'
+    : '저장하면 뮤즈의 새 출제가 중지돼요. 반복 알림은 뮤즈에서도 취소하세요.';
+}
+
+function showSchedule(saved){
+  const value = saved || {enabled:true, days:[0,1,2,3,4], time:'08:00', subject:'all', count:3};
+  $('schedule-enabled').checked = value.enabled;
+  $('schedule-time').value = value.time;
+  $('schedule-subject').value = value.subject;
+  $('schedule-count').value = value.count;
+  scheduleDays.forEach((button, day) => button.setAttribute('aria-pressed', String(value.days.includes(day))));
+  scheduleChanged();
+  if(!saved){
+    $('schedule-feedback').textContent = '저장 전에는 뮤즈에서 정한 조건으로 출제돼요. 저장 후 예약 문구를 뮤즈에 보내세요.';
+    return;
+  }
+  const days = saved.days.map(day => weekdays[day]).join('·');
+  const subject = $('schedule-subject').selectedOptions[0].textContent;
+  $('schedule-request').value = saved.enabled
+    ? 'INSTEP 퀴즈 반복 작업을 매주 ' + days + '요일 한국 시간 ' + saved.time +
+      '에 ' + subject + ' ' + saved.count + '문제로 설정해 줘. 기존 작업이 있으면 중복 없이 수정해 줘. 매회 INSTEP에서 퀴즈를 받아 한 문제씩 내고 내가 답하면 채점과 기록을 요청해 줘.'
+    : 'INSTEP 퀴즈 반복 작업을 취소하고 완료 여부를 알려 줘.';
+  $('schedule-copy').hidden = false;
+}
+
+$('schedule-form').oninput = scheduleChanged;
+$('schedule-form').onsubmit = async event => {
+  event.preventDefault();
+  const days = scheduleDays.flatMap((button, day) => button.getAttribute('aria-pressed') === 'true' ? [day] : []);
+  if(!days.length){
+    $('schedule-feedback').textContent = '요일을 하나 이상 선택해 주세요.';
+    return;
+  }
+  const form = $('schedule-form');
+  form.inert = true;
+  try{
+    const data = await api('/api/muse/schedule', {
+      enabled:$('schedule-enabled').checked, days, time:$('schedule-time').value,
+      subject:$('schedule-subject').value, count:Number($('schedule-count').value)
+    });
+    showSchedule(data.schedule);
+    $('schedule-feedback').textContent = data.schedule.enabled
+      ? '저장했어요. 예약을 만들거나 요일·시간을 변경할 때는 아래 문구를 뮤즈에 보내세요.'
+      : '출제를 중지했어요. 아래 문구를 뮤즈에 보내 반복 알림도 취소하세요.';
+  }catch(error){
+    $('schedule-feedback').textContent = error.message;
+  }finally{
+    form.inert = false;
+  }
+};
+$('schedule-copy').onclick = async () => {
+  const field = $('schedule-request');
+  try{
+    await navigator.clipboard.writeText(field.value);
+    $('schedule-feedback').textContent = '복사했어요. 뮤즈 채팅에 붙여넣고 예약 결과를 확인하세요.';
+  }catch{
+    field.hidden = false;
+    field.select();
+    $('schedule-feedback').textContent = '선택된 문구를 직접 복사해 주세요.';
+  }
+};
+
 async function updateMuseConnection(action){
   museButtons.forEach(button=>button.disabled=true);
   $('muse-status').textContent='확인 중…';
@@ -458,6 +538,7 @@ async function updateMuseConnection(action){
       disconnected:'연결 전',pending:'인증 대기 중',connected:'연결됨'
     }[data.status];
     $('muse-ready').hidden=!connected;
+    if(connected)showSchedule(data.schedule);
     $('muse-setup').hidden=false;
     $('muse-setup').open=!connected;
     $('muse-check').textContent=connected?'상태 새로고침':'연결 확인';
