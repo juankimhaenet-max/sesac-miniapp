@@ -8,8 +8,9 @@ function resizeQuestion(){
   const desired=field.scrollHeight;
   field.style.height=Math.max(34,Math.min(desired,limit))+'px';
   field.style.overflowY=desired>limit?'auto':'hidden';
+  if(!preview.hidden)positionSuggestion();
 }
-function setQuestion(value){$('question').value=value;resizeQuestion();}
+function setQuestion(value){hideSuggestion();$('question').value=value;resizeQuestion();}
 const names = {python:'파이썬', task:'git,github 작업순서', command:'git 명령어'};
 let resourceView=null,featureLoading=false;
 let historyEditing=false;
@@ -201,6 +202,7 @@ $('history-delete').onclick=async()=>{
 };
 
 function setBusy(value){
+  if(value)hideSuggestion();
   busy=value;const locked=busy||featureLoading;
   $('app').classList.toggle('is-thinking',busy);
   for(const id of ['send','paste','mode'])$(id).disabled=locked;
@@ -267,6 +269,152 @@ if('ResizeObserver' in window){
   questionLayout.observe($('question'));
 }
 $('composer').onsubmit=event=>{event.preventDefault();ask(current==='python'&&$('mode').value==='follow');};
+// Python completions stay in the browser and never become input until accepted.
+const field=$('question');
+const inputLayer=element('div','question-layer');
+const preview=element('div','python-preview');
+preview.setAttribute('aria-hidden','true');
+const prefix=document.createTextNode('');
+const suffix=element('span','');
+preview.append(prefix,suffix);
+field.before(inputLayer);
+inputLayer.append(field,preview);
+const pythonWords=[
+  'print()', 'input()', 'int()', 'float()', 'str()', 'bool()',
+  'len()', 'list()', 'dict()', 'tuple()', 'set()', 'range()', 'enumerate()', 'zip()', 'sum()', 'min()', 'max()',
+  'sorted()', 'type()', 'isinstance()', 'abs()', 'round()', 'map()', 'filter()', 'open()', 'super()', 'help()',
+  'all()', 'any()', 'reversed()', 'pow()', 'repr()', 'chr()', 'ord()', 'divmod()',
+  'for', 'in', 'if', 'elif', 'else', 'while', 'def', 'return', 'break', 'continue', 'pass',
+  'try', 'except', 'finally', 'raise', 'import', 'from', 'as', 'with', 'class', 'lambda',
+  'and', 'or', 'not', 'is', 'yield', 'assert', 'async', 'await', 'del', 'global', 'nonlocal',
+  'True', 'False', 'None'
+];
+const methods='split strip join replace startswith endswith lower upper find format append extend insert pop remove sort reverse count index copy clear get keys values items update add read write'.split(' ').map(name=>name+'()');
+const suggestionList=element('div','python-options');
+suggestionList.id='python-options';
+suggestionList.hidden=true;
+suggestionList.setAttribute('role','listbox');
+suggestionList.setAttribute('aria-label','파이썬 코드 추천');
+inputLayer.append(suggestionList);
+field.setAttribute('aria-controls',suggestionList.id);
+field.setAttribute('aria-autocomplete','both');
+let suggestions=[],suggestionIndex=0,composing=false,suggestionToken='';
+function showSuggestions(){
+  suffix.textContent=suggestions[suggestionIndex];
+  const pageSize=15;
+  const start=Math.floor(suggestionIndex/pageSize)*pageSize;
+  suggestionList.replaceChildren();
+  suggestions.slice(start,start+pageSize).forEach((rest,i)=>{
+    const index=start+i;
+    const option=element('div','python-option',suggestionToken+rest);
+    option.id='python-option-'+index;
+    option.setAttribute('role','option');
+    option.setAttribute('aria-selected',String(index===suggestionIndex));
+    option.onpointerdown=event=>{
+      if(event.button!==0)return;
+      event.preventDefault();
+      acceptSuggestion(rest);
+    };
+    suggestionList.append(option);
+  });
+  suggestionList.hidden=false;
+  const active=suggestionList.children[suggestionIndex-start];
+  if(active.offsetTop<suggestionList.scrollTop)suggestionList.scrollTop=active.offsetTop;
+  else if(active.offsetTop+active.offsetHeight>suggestionList.scrollTop+suggestionList.clientHeight)
+    suggestionList.scrollTop=active.offsetTop+active.offsetHeight-suggestionList.clientHeight+5;
+  field.setAttribute('aria-activedescendant','python-option-'+suggestionIndex);
+}
+function acceptSuggestion(rest){
+  field.setRangeText(rest,field.selectionStart,field.selectionEnd,'end');
+  if(rest.endsWith('()'))field.setSelectionRange(field.value.length-1,field.value.length-1);
+  hideSuggestion();resizeQuestion();
+}
+function hideSuggestion(){
+  suggestionList.hidden=true;
+  field.removeAttribute('aria-activedescendant');
+  suggestions=[];suffix.textContent='';prefix.data='';preview.hidden=true;
+}
+function positionSuggestion(){
+  const style=getComputedStyle(field);
+  preview.style.font=style.font;
+  preview.style.padding=style.padding;
+  preview.style.wordBreak=style.wordBreak;
+  preview.style.letterSpacing=style.letterSpacing;
+  preview.style.width=field.clientWidth+'px';
+  preview.scrollTop=field.scrollTop;
+  preview.scrollLeft=field.scrollLeft;
+}
+const gitOptions={
+  status:'--short --branch --porcelain',add:'-p -A -u --dry-run',commit:'-m --amend --no-edit --verbose',
+  push:'-u --tags --dry-run',pull:'--rebase --ff-only',fetch:'--all --prune --tags',
+  diff:'--staged --stat --name-only --cached',log:'--oneline --graph --all --decorate -p',
+  branch:'-a -r -v --show-current',switch:'-c --detach',checkout:'-b --detach',
+  merge:'--abort --continue --no-ff',clone:'--depth --branch',init:'-b --bare',
+  remote:'-v add remove rename show',stash:'push list show apply pop',restore:'--staged --source',
+  reset:'--soft --mixed',revert:'--no-edit --abort --continue',show:'--stat --name-only',
+  rebase:'-i --continue --abort',tag:'-a -l',config:'--list --global --local',
+  rm:'--cached',mv:'--dry-run',blame:'-L',reflog:'show','cherry-pick':'--continue --abort',
+  help:'-a',version:''
+};
+function gitCandidates(line){
+  const token=line.trimStart().replace(/[ \t]+/g,' ');
+  if(!token)return [];
+  const base='git '.startsWith(token)||token.startsWith('git ')?'git ':'';
+  const commands=Object.keys(gitOptions);
+  const name=token.slice(base.length).split(' ')[0];
+  const words=Object.hasOwn(gitOptions,name)
+    ?gitOptions[name].split(' ').filter(Boolean).map(option=>base+name+' '+option)
+    :commands.map(command=>base+command);
+  return [token,words];
+}
+function suggestCode(){
+  hideSuggestion();
+  if(current==='task'||field.readOnly||composing||document.activeElement!==field||
+     field.selectionStart!==field.value.length||field.selectionEnd!==field.selectionStart)return;
+  const line=field.value.split('\n').pop();
+  let token,words;
+  if(current==='command'){
+    [token,words]=gitCandidates(line);
+    if(!words)return;
+  }else{
+    if(/\d\.$/.test(line))return;
+    const match=line.match(/(\.)([a-zA-Z_]*)$|(?:^|[\s(=,:+*/-])([a-zA-Z_]\w*)$/);
+    if(!match)return;
+    token=match[2]??match[3];
+    words=match[1]?methods:pythonWords;
+  }
+  suggestionList.setAttribute('aria-label',current==='command'?'Git 명령어 추천':'파이썬 코드 추천');
+  suggestions=words.filter(word=>word.startsWith(token)&&word.length>token.length)
+    .map(word=>word.slice(token.length)).filter(rest=>field.value.length+rest.length<=field.maxLength);
+  if(!suggestions.length)return;
+  suggestionIndex=0;
+  prefix.data=field.value;
+  suggestionToken=token;
+  showSuggestions();
+  preview.hidden=false;
+  positionSuggestion();
+}
+field.addEventListener('input',suggestCode);
+field.addEventListener('compositionstart',()=>{composing=true;hideSuggestion();});
+field.addEventListener('compositionend',()=>{composing=false;suggestCode();});
+field.addEventListener('blur',hideSuggestion);
+field.addEventListener('scroll',positionSuggestion);
+field.addEventListener('selectionchange',()=>{
+  if(field.selectionStart!==field.value.length||field.selectionEnd!==field.selectionStart)hideSuggestion();
+});
+field.addEventListener('keydown',event=>{
+  if(!suggestions.length||event.isComposing||composing||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+  if(event.key==='Escape'){
+    event.preventDefault();event.stopPropagation();hideSuggestion();
+  }else if(event.key==='ArrowUp'||event.key==='ArrowDown'){
+    event.preventDefault();
+    suggestionIndex=(suggestionIndex+(event.key==='ArrowDown'?1:-1)+suggestions.length)%suggestions.length;
+    showSuggestions();
+  }else if(event.key==='Tab'){
+    event.preventDefault();
+    acceptSuggestion(suggestions[suggestionIndex]);
+  }
+});
 $('question').onkeydown=event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();$('composer').requestSubmit();}};
 $('paste').onclick=async()=>{try{const text=await navigator.clipboard.readText();if(!text.trim()){notice('클립보드가 비어 있어요. 코드를 복사해 주세요.',true);return;}if(text.length>12000){notice('붙여넣을 내용은 12,000자 이내로 줄여 주세요.',true);return;}setQuestion(text);await ask(false);}catch{notice('클립보드 권한을 확인하거나 입력창에 직접 붙여넣어 주세요.',true);$('question').focus();}};
 const accountDialog=$('account-dialog');
@@ -495,17 +643,26 @@ for(const button of document.querySelectorAll('#navigation .nav-items button,#lo
 
 const topics={python:'Python',task:'Git 작업순서',command:'Git 명령어'};
 let dashboardPage=0, topic='all', dashboardRequest=0;
+let dashboardSplashTimer;
 
 function toggleDashboard(open){
   dashboardRequest++;
+  clearTimeout(dashboardSplashTimer);
   $('dashboard').hidden=!open;
   $('app').classList.toggle('dashboard-open',open);
   $('dashboard-open').setAttribute('aria-pressed',String(open));
   if(!open && dashEditing)setDashEdit(false);
   if(open){
     setResources(false);
+    const splash=window.instepSplash.create();
+    splash.id='dashboard-splash';
+    $('dashboard').append(splash);
+    dashboardSplashTimer=setTimeout(()=>splash.remove(),1000);
     loadDashboard(0);
-  }else resizeQuestion();
+  }else{
+    $('dashboard-splash')?.remove();
+    resizeQuestion();
+  }
 }
 
 const reactionFilter=$('dash-reaction');

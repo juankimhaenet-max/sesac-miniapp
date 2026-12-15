@@ -294,9 +294,9 @@ nav #expand-nav:hover{background:#ffffff08;color:#f0f0f0}
 /* 같은 답변 영역 안에서 고양이 대기 화면과 실제 해설을 교체 */
 #conversation:has(.inline-splash){padding-top:8px;padding-bottom:24px;-webkit-mask-image:none;mask-image:none}
 .inline-splash{height:100%;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 12px 12px}
-.inline-splash img{display:block;width:min(340px,90%);height:auto;min-height:0;max-height:calc(100% - 38px);object-fit:contain;flex:0 1 auto;mix-blend-mode:lighten}
-.inline-splash p{flex-shrink:0;margin:8px 0 0;font-size:11px;line-height:1.8;color:#9e9e9e;text-align:center}
-@media(max-width:700px){.inline-splash{padding:0 4px 8px}.inline-splash img{width:min(280px,100%)}.inline-splash p{font-size:10px}}
+.inline-splash img{display:block;width:min(640px,88%,62vh);height:auto;min-height:0;max-height:calc(100% - 38px);object-fit:contain;flex:0 1 auto;mix-blend-mode:lighten}
+.inline-splash p{flex-shrink:0;margin:8px 0 0;font-size:13px;font-weight:700;line-height:1.8;color:#9e9e9e;text-align:center}
+@media(max-width:700px){.inline-splash{padding:0 4px 8px}.inline-splash img{width:min(420px,95%,58vh)}.inline-splash p{font-size:12px}}
 /* 기호만 남긴 메뉴: 별빛은 기호 주변에서만 퍼지고 클릭을 가리지 않습니다. */
 nav .nav-items button,nav #logout{height:54px;min-height:54px;padding:3px 0;border-radius:0;background:none}
 nav .nav-items button:hover,nav #logout:hover{background:none}
@@ -350,6 +350,8 @@ body.oauth-complete{display:grid;place-items:center;min-height:100dvh}.oauth-com
 #dashboard-open[aria-pressed=true]{filter:drop-shadow(0 0 7px #ffffff77)}
 #app.dashboard-open main,#app.dashboard-open #resources{display:none}
 #dashboard:not([hidden]){grid-column:2/-1;display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-width:0;min-height:0;padding:8px 10px}
+#dashboard{position:relative}
+#dashboard-splash{position:absolute;inset:0;z-index:10;background:#111;min-height:0}
 .dash-head,#dash-tabs,.dash-pages{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .dash-head{gap:16px}
 .dash-head h1{margin:0;font-size:clamp(18px,1.65vw,26px);letter-spacing:-.04em}
@@ -459,3 +461,13 @@ body.oauth-complete{display:grid;place-items:center;min-height:100dvh}.oauth-com
 /* Keep focus usable for keyboard interaction without drawing a visible ring. */
 :focus,:focus-visible{outline:2px solid transparent!important;outline-offset:0!important}
 .dash-pages:has(#dash-reaction[aria-expanded=true]) :is(#dash-edit,#dash-delete,#dash-save){display:none}
+
+.question-layer{position:relative;min-width:0}
+.python-options{position:absolute;bottom:calc(100% + 18px);left:0;z-index:12;width:min(100%,370px);padding:5px;background:#202022fa;border:1px solid #ffffff24;border-radius:14px;box-shadow:0 10px 32px #0006;color:#ccc;font:13px/1.4 Consolas,monospace}
+.python-option{padding:7px 10px;border-radius:9px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.python-option:hover{background:#ffffff0c}
+.python-option[aria-selected=true]{background:#394458;color:white}
+.python-option[aria-selected=true]::after{content:'Tab';float:right;font:11px/18px system-ui;color:#c7d4e9}
+.python-preview{position:absolute;inset:0;overflow:hidden;pointer-events:none;user-select:none;color:transparent;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;padding:0 3px 8px;font-size:13px;line-height:1.7}
+.python-preview span{position:absolute;white-space:pre;color:#b8bcc5;opacity:.72}
+.python-options{max-height:60dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
