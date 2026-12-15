@@ -212,6 +212,12 @@ Codex 가 파일을 바꿀 때마다 아래 표에 한 줄씩 더합니다(AGENT
 
 웹 전환 검증(2026-12-14): 관련 자동 테스트 11개 및 JavaScript 구문 검사 통과. Vercel에서 실제 Google 로그인, 기존 enumerate·git add . 기록 복원, 파이썬 후속 질문과 Git 명령·작업순서의 Solar 답변 생성 및 저장을 확인했습니다. 1440×900 화면에서 해설 카드 3개와 질문창이 배치되고 페이지 가로 넘침이 없음을 확인했습니다. 비밀 값은 배포 소스 허용 목록에 포함되지 않으며 Google OAuth Testing 상태는 유지합니다.
 
+## 개발자 의견 메일 설정
+
+Resend에서 발신 도메인을 인증하고 메일 발송 권한이 있는 API 키를 만듭니다. Vercel 프로젝트의 Production 환경 변수에 키를 `RESEND_API_KEY`로, 인증된 도메인의 발신 주소를 `FEEDBACK_FROM_EMAIL`로 등록합니다. 발신 주소 예시는 `INSTEP <feedback@example.org>`입니다.
+
+환경 변수를 저장한 뒤 운영 배포를 다시 실행합니다. Google 로그인 후 의견 팝업에서 테스트 메시지를 한 번 보내고, 앱의 성공 메시지와 개발자 Gmail 수신함을 확인합니다.
+
 ## GitHub 자동 배포
 
 Vercel `sesac-miniapp` 프로젝트는 이 저장소의 `main`에 연결합니다. 코드 수정 후 main에 커밋·푸시하면 자동으로 빌드·배포합니다. 배포 주소는 https://sesac-miniapp.vercel.app/ 입니다.

@@ -118,8 +118,8 @@ def create_app(config=None):
         message = data.get("message") if isinstance(data, dict) else None
         if not isinstance(message, str) or not 1 <= len(message.strip()) <= 2000:
             raise ValueError("의견을 1~2,000자로 입력해 주세요.")
-        api_key = app.config.get("RESEND_API_KEY")
-        sender = app.config.get("FEEDBACK_FROM_EMAIL")
+        api_key = (app.config.get("RESEND_API_KEY") or "").strip()
+        sender = (app.config.get("FEEDBACK_FROM_EMAIL") or "").strip()
         if not api_key or not sender:
             return jsonify(error="메일 발송 설정이 아직 준비되지 않았어요."), 503
         now = datetime.now(timezone.utc).timestamp()
@@ -132,14 +132,14 @@ def create_app(config=None):
                    "text": message}
         if email:
             payload["reply_to"] = email
-        delivery_key = sha256((session["owner"] + ":" + message).encode()).hexdigest()
+        delivery_key = sha256(repr((session["owner"], sender, email, message)).encode()).hexdigest()
         try:
             response = requests.post(
-                "https://api.resend.com/emails", json=payload, timeout=10,
+                "https://api.resend.com/emails", json=payload, timeout=10, allow_redirects=False,
                 headers={"Authorization": "Bearer " + api_key, "Idempotency-Key": delivery_key},
             )
             response.raise_for_status()
-            if not response.json().get("id"):
+            if not 200 <= response.status_code < 300 or not response.json().get("id"):
                 raise ValueError("메일 ID가 없습니다.")
         except (requests.RequestException, ValueError, AttributeError):
             return jsonify(error="의견을 보내지 못했어요. 잠시 후 다시 시도해 주세요."), 502

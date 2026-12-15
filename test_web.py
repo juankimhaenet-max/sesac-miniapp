@@ -14,6 +14,32 @@ class WebTests(unittest.TestCase):
         with self.client.session_transaction() as s:s.update(owner=owner,csrf='csrf')
     def ask(self,**body):
         return self.client.post('/api/ask',json=body,headers={'X-CSRF-Token':'csrf'})
+    def test_feedback_reuses_delivery_key_on_retry(self):
+        import requests
+
+        url = "/api/feedback"
+        body = {"message": "의견 본문"}
+        csrf = {"X-CSRF-Token": "csrf"}
+        self.app.config.update(RESEND_API_KEY="", FEEDBACK_FROM_EMAIL="")
+        self.assertEqual(self.client.post(url, json=body).status_code, 401)
+        self.login()
+        self.assertEqual(self.client.post(url, json=body).status_code, 403)
+        self.assertEqual(self.client.post(url, json=body, headers=csrf).status_code, 503)
+        self.app.config.update(RESEND_API_KEY="fake", FEEDBACK_FROM_EMAIL="INSTEP <feedback@example.org>")
+        with patch("web_server.requests.post") as send:
+            accepted = send.return_value
+            accepted.status_code = 200
+            accepted.json.return_value = {"id": "accepted"}
+            send.side_effect = [requests.Timeout(), accepted]
+            self.assertEqual(self.client.post(url, json={"message": " "}, headers=csrf).status_code, 400)
+            self.assertEqual(self.client.post(url, json=body, headers=csrf).status_code, 502)
+            self.assertEqual(self.client.post(url, json=body, headers=csrf).json, {"ok": True})
+            self.assertEqual(self.client.post(url, json=body, headers=csrf).status_code, 429)
+            first, second = [call.kwargs for call in send.call_args_list]
+            self.assertEqual(first["headers"]["Idempotency-Key"], second["headers"]["Idempotency-Key"])
+            self.assertEqual(second["json"]["to"], ["juankim.haenet@gmail.com"])
+            self.assertFalse(second["allow_redirects"])
+
     def test_muse_connection_lifecycle(self):
         from unittest.mock import patch
 
