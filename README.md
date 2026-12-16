@@ -365,3 +365,4 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | 카드 고정 아이콘 변경 | web/app.js, web/app.css | 고정 전후를 기울어진 윤곽선 압정과 채워진 압정으로 구분 |
 | 2026-12-16 | 대시보드 정렬 목록 디자인 통일 | web/app.css | 질문창 드롭다운 스타일을 공유하고 정렬 목록은 아래로 펼치도록 조정 |
 | 2026-12-16 | 맞춤 퀴즈와 풀이 기록 UX/UI 고도화 | quiz.py, web_server.py, learning_store.py, web/app.js, web/app.css, test_quiz.py | 출제 조건과 변형 문제, 1·3·7일 복습과 졸업, 검색·필터·과목별 정답률, 원본 연결, 키보드 풀이와 결과 모션 추가 |
+| 2026-12-16 | 맞춤 퀴즈와 기록 상세 UX 및 모션 개선 | quiz.py, web_server.py, web/app.js, web/app.css, test_quiz.py | 출제 가능 수와 설정 기억, 분할 진행 바, 해설 영역 고정, 이전 점수 비교, 복습 단계와 상세 탐색 및 성취 효과 추가 |

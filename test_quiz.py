@@ -144,3 +144,40 @@ class QuizTests(unittest.TestCase):
             store.storage.reset(token)
         for name in ("quiz_review","quiz_misses"):
             cloud.save_workspace.assert_any_call(name, "v1", {"keep":"other"})
+
+    def test_preferences_and_first_attempt_comparison(self):
+        web = test_web.WebTests()
+        web.setUp()
+        web.login()
+        headers = {"X-CSRF-Token":"csrf"}
+        state = {}
+        def post(path, data):
+            return web.client.post("/api/quiz/"+path, json=data, headers=headers).json
+        def answer(token, choice):
+            return post("answer", dict(token=token, index=0, choice=choice))
+        card = dict(key="x", feature="python", question="첫 글자는?", options=list("abcd"),
+                    correct=0, reasons=list("가나다라"))
+        prefs = dict(subject="python", count=3, mode="auto", difficulty="basic", reaction="hard")
+        with patch("quiz.create", return_value=[card]), patch(
+                "cloud_store.CloudStore.load_workspace", side_effect=lambda k,v:state.get(k)), patch(
+                "cloud_store.CloudStore.save_workspace", side_effect=lambda k,v,s:state.update({k:s})), patch(
+                "cloud_store.CloudStore.request", return_value=[]):
+            token = post("start",prefs)["token"]
+            self.assertIsNone(answer(token,1)["previous"])
+            answer(token,0)
+            self.assertEqual(answer(post("start",prefs)["token"],0)["previous"],0)
+            self.assertEqual(web.client.get("/api/quiz/review?options=1").json["preferences"],prefs)
+            self.assertIsNone(answer(post("start",dict(prefs,count=5))["token"],0)["previous"])
+
+    def test_available_card_conditions(self):
+        from unittest.mock import Mock
+        from quiz import available_cards
+        from web_features import FEATURES
+        cloud = Mock()
+        cloud.load_workspace.return_value = {"b":"오답"}
+        cloud.request.side_effect = [[dict(feature="reaction_a",state="hard")],
+            [dict(feature=FEATURES["python"].__name__,key=k) for k in "abc"]]
+        rows = available_cards(cloud, {"a":{"due":"2026-12-16"}}, "2026-12-16")
+        self.assertEqual(rows[0],dict(subject="python",reaction="hard",wrong=True,due=True))
+        self.assertTrue(rows[1]["wrong"])
+        self.assertFalse(rows[2]["wrong"])

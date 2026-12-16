@@ -145,16 +145,34 @@ def generate(rows, misses, difficulty="mixed", previous_codes=None):
     return accepted
 
 
-def create(cloud, misses, subject="all", count=5, *, selected=None, mode="auto", reaction="", difficulty="mixed", review=None):
-    def pages(table, params):
-        offset = 0
-        while True:
-            batch = cloud.request('GET',table,{**params,'limit':500,'offset':offset})
-            yield from batch
-            if len(batch)<500:
-                break
-            offset += len(batch)
+def pages(cloud, table, params):
+    offset = 0
+    while True:
+        batch = cloud.request('GET',table,{**params,'limit':500,'offset':offset})
+        yield from batch
+        if len(batch)<500:
+            break
+        offset += len(batch)
 
+def available_cards(cloud, review, day):
+    names = {fn.__name__: name for name, fn in FEATURES.items()}
+    filters = [f"and(feature.eq.{fn.__name__},signature.eq.{store.signature(fn)})"
+               for fn in FEATURES.values()]
+    marks = {r["feature"][9:]:r["state"] for r in pages(cloud, "learning_workspaces", {
+        "feature":"like.reaction_*", "order":"feature.asc", "select":"feature,state"})}
+    misses = cloud.load_workspace("quiz_misses", "v1") or {}
+    rows = pages(cloud, "learning_answers", {"initial":"eq.true", "or":"("+",".join(filters)+")",
+                                            "order":"key.asc", "select":"feature,key"})
+    result = []
+    for row in rows:
+        key = row["key"]
+        due = review.get(key, {}).get("due")
+        result.append(dict(subject=names[row["feature"]], reaction=marks.get(key, ""),
+                           wrong=bool(due or key in misses), due=bool(due and due <= day)))
+    return result
+
+
+def create(cloud, misses, subject="all", count=5, *, selected=None, mode="auto", reaction="", difficulty="mixed", review=None):
     if review is None:
         review = cloud.load_workspace("quiz_review", "v1") or {}
     day = review_day()
@@ -169,11 +187,11 @@ def create(cloud, misses, subject="all", count=5, *, selected=None, mode="auto",
             raise ValueError("선택한 학습 기록을 찾지 못했습니다.")
         records.sort(key=lambda r: selected.index(r["key"]))
     else:
-        rows = list(pages('learning_answers',{'initial':'eq.true','or':'('+','.join(filters)+')',
+        rows = list(pages(cloud, 'learning_answers',{'initial':'eq.true','or':'('+','.join(filters)+')',
                          'order':'key.asc','select':'feature,key'}))
         if not rows:
             return []
-        reactions = {r['feature'][9:]:r['state'] for r in pages('learning_workspaces',
+        reactions = {r['feature'][9:]:r['state'] for r in pages(cloud, 'learning_workspaces',
             {'feature':'like.reaction_*','order':'feature.asc','select':'feature,state'})}
         if reaction:
             rows = [r for r in rows if reactions.get(r["key"]) == reaction]

@@ -593,7 +593,12 @@ def create_app(config=None):
             return jsonify(error="문제를 만들거나 검토하지 못했어요. 잠시 후 다시 시도해 주세요."), 502
         token = secrets.token_hex(16)
         if questions:
-            cloud.save_workspace("quiz_round", "v1", dict(token=token, questions=questions,
+            comparison = None
+            if not keys:
+                prefs = dict(subject=subject, mode=mode, count=count, reaction=reaction, difficulty=difficulty)
+                cloud.save_workspace("quiz_preferences", "v1", prefs)
+                comparison = "score_" + sha256(json.dumps([prefs,len(questions)], sort_keys=True).encode()).hexdigest()
+            cloud.save_workspace("quiz_round", "v1", dict(token=token, questions=questions, comparison=comparison,
                 origin="variant" if variant else "selected" if keys else mode, difficulty=difficulty))
         return jsonify(token=token, questions=[{k:v for k,v in q.items()
             if k in ("feature","question","code","options")} for q in questions])
@@ -618,7 +623,16 @@ def create_app(config=None):
         log_id = "quizlog_" + now.strftime("%Y%m%d%H%M%S%f") + secrets.token_hex(6)
         entry = quiz_log_entry(q, choice, now, active.get("origin", "auto"))
         cloud.save_workspace(log_id, "v1", entry)
-        return jsonify({**q, "log_id":log_id, "progress":progress})
+        previous = None
+        if active.get("comparison"):
+            first = active.setdefault("first", {})
+            if str(index) not in first:
+                first[str(index)] = choice == q["correct"]
+                cloud.save_workspace("quiz_round", "v1", active)
+                if len(first) == len(active["questions"]):
+                    previous = cloud.load_workspace(active["comparison"], "v1")
+                    cloud.save_workspace(active["comparison"], "v1", sum(first.values()))
+        return jsonify({**q, "log_id":log_id, "progress":progress, "previous":previous})
 
     def update_quiz_misses(cloud, question, choice):
         misses = cloud.load_workspace("quiz_misses", "v1") or {}
@@ -685,7 +699,12 @@ def create_app(config=None):
     def review_status():
         states = store.storage.get().load_workspace("quiz_review", "v1") or {}
         day = quiz.review_day()
-        return jsonify(day=day, cards={key:{k:v for k,v in state.items()
+        extra = {}
+        if request.args.get("options") == "1":
+            cloud = store.storage.get()
+            extra["preferences"] = cloud.load_workspace("quiz_preferences", "v1")
+            extra["available"] = quiz.available_cards(cloud, states, day)
+        return jsonify(day=day, **extra, cards={key:{k:v for k,v in state.items()
                        if k in ("step","due","graduated","feature")} for key,state in states.items()})
 
     @app.get("/api/quiz/history")
