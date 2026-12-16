@@ -97,6 +97,11 @@ def edit_history(feature, order=None, deleted=None):
             key = identity(feature, (text,))[0]
             cloud.forget_workspace("reaction_" + key)
             cloud.forget_workspace("card_" + key)
+        removed = {identity(feature, (text,))[0] for text in deleted}
+        for name in ("quiz_misses", "quiz_review"):
+            states = cloud.load_workspace(name, "v1")
+            if isinstance(states, dict) and removed.intersection(states):
+                cloud.save_workspace(name, "v1", {k:v for k,v in states.items() if k not in removed})
         order_key = "history_order:" + feature.__name__
         order = cloud.load_workspace(order_key, version)
         if isinstance(order, list):

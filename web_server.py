@@ -377,12 +377,13 @@ def create_app(config=None):
         key = "quizlog_muse_" + round_id + "_" + str(index)
         existing = cloud.load_workspace(key, "v1")
         if existing:
-            return {**question, "choice": existing["choice"]}
-        entry = quiz_log_entry(question, choice)
+            return {**question, "choice": existing["choice"], "pinned": existing.get("pinned", False),
+                    "log_id": None if existing.get("deleted") else key}
+        entry = quiz_log_entry(question, choice, origin="muse")
         cloud.insert_workspace(key, "v1", entry)
         saved = cloud.load_workspace(key, "v1")
-        update_quiz_misses(cloud, question, saved["choice"])
-        return {**question, "choice": saved["choice"]}
+        progress = update_quiz_misses(cloud, question, saved["choice"])
+        return {**question, "choice": saved["choice"], "progress": progress, "log_id": key}
 
     @app.post("/api/muse/quiz/answer")
     @muse_required
@@ -560,16 +561,40 @@ def create_app(config=None):
                                  or not all(isinstance(k, str) and re.fullmatch("[0-9a-f]{64}", k) for k in keys)
                                  or len(set(keys)) != len(keys)):
             raise ValueError("퀴즈에 사용할 카드를 1~5개 선택해 주세요.")
+        if not isinstance(data, dict):
+            raise ValueError("퀴즈 설정을 확인해 주세요.")
+        mode, subject = data.get("mode", "auto"), data.get("subject", "all")
+        count, difficulty = data.get("count", 5), data.get("difficulty", "mixed")
+        reaction = data.get("reaction", "")
+        if subject != "all":
+            feature(subject)
+        if (mode not in ("auto", "wrong", "due") or type(count) is not int or count not in (3, 5, 10)
+                or difficulty not in ("basic", "mixed", "applied")
+                or reaction not in ("", "unknown", "hard", "unsure", "important")):
+            raise ValueError("퀴즈 설정을 확인해 주세요.")
+        misses = cloud.load_workspace("quiz_misses", "v1") or {}
+        review = cloud.load_workspace("quiz_review", "v1") or {}
+        variant = data.get("variant")
+        if variant is not None:
+            entry = quiz_record(cloud, variant)
+            if not entry.get("key"):
+                raise ValueError("원본 학습 기록이 없는 문제예요.")
+            keys = [entry["key"]]
+            misses = {**misses, keys[0]: entry["question"]}
+            review = {**review, keys[0]: {"code": entry.get("code", "")}}
         try:
-            misses = cloud.load_workspace("quiz_misses", "v1") or {}
-            questions = quiz.create(cloud, misses, selected=keys) if keys else quiz.create(cloud, misses)
+            questions = quiz.create(cloud, misses, subject, count, selected=keys, mode=mode,
+                                    reaction=reaction, difficulty=difficulty, review=review)
+        except ValueError:
+            return jsonify(error="출제할 기록이 없거나 검토를 통과하지 못했어요. 조건을 바꿔 주세요."), 422
         except CloudStoreError:
             raise
         except Exception:
             return jsonify(error="문제를 만들거나 검토하지 못했어요. 잠시 후 다시 시도해 주세요."), 502
         token = secrets.token_hex(16)
         if questions:
-            cloud.save_workspace("quiz_round", "v1", dict(token=token, questions=questions))
+            cloud.save_workspace("quiz_round", "v1", dict(token=token, questions=questions,
+                origin="variant" if variant else "selected" if keys else mode, difficulty=difficulty))
         return jsonify(token=token, questions=[{k:v for k,v in q.items()
             if k in ("feature","question","code","options")} for q in questions])
 
@@ -588,11 +613,12 @@ def create_app(config=None):
                 or type(choice) is not int or not 0 <= choice < 4):
             raise ValueError("선택한 보기를 확인해 주세요.")
         q = active["questions"][index]
-        update_quiz_misses(cloud, q, choice)
+        progress = update_quiz_misses(cloud, q, choice)
         now = datetime.now(timezone.utc)
-        cloud.save_workspace("quizlog_" + now.strftime("%Y%m%d%H%M%S%f") + secrets.token_hex(6),
-                             "v1", quiz_log_entry(q, choice, now))
-        return jsonify(q)
+        log_id = "quizlog_" + now.strftime("%Y%m%d%H%M%S%f") + secrets.token_hex(6)
+        entry = quiz_log_entry(q, choice, now, active.get("origin", "auto"))
+        cloud.save_workspace(log_id, "v1", entry)
+        return jsonify({**q, "log_id":log_id, "progress":progress})
 
     def update_quiz_misses(cloud, question, choice):
         misses = cloud.load_workspace("quiz_misses", "v1") or {}
@@ -601,13 +627,66 @@ def create_app(config=None):
         else:
             misses[question["key"]] = question["question"]
         cloud.save_workspace("quiz_misses", "v1", misses)
+        review = cloud.load_workspace("quiz_review", "v1") or {}
+        key = question["key"]
+        previous = review.get(key)
+        state = quiz.advance_review(previous, question, choice == question["correct"], quiz.review_day())
+        if state:
+            review[key] = state
+            cloud.save_workspace("quiz_review", "v1", review)
+        return {"due": state.get("due"), "step": state.get("step", 0),
+                "graduated": bool(state.get("graduated") and not (previous or {}).get("graduated"))}
 
-    def quiz_log_entry(question, choice, now=None):
+    def quiz_log_entry(question, choice, now=None, origin="auto"):
         fields = ("feature", "question", "code", "options", "correct", "reasons")
         entry = {key: question[key] for key in fields if key in question}
-        entry.update(choice=choice, answered=(now or datetime.now(timezone.utc)).isoformat(),
+        entry.update(key=question["key"], origin=origin, choice=choice, answered=(now or datetime.now(timezone.utc)).isoformat(),
                      result="correct" if choice == question["correct"] else "wrong")
         return entry
+
+    def quiz_record(cloud, name):
+        if not isinstance(name, str) or not re.fullmatch("quizlog_[a-z0-9_]{1,100}", name):
+            raise ValueError("풀이 기록을 확인해 주세요.")
+        entry = cloud.load_workspace(name, "v1")
+        if not entry or not entry.get("question"):
+            raise ValueError("풀이 기록을 찾지 못했어요.")
+        return entry
+
+    @app.post("/api/quiz/record")
+    @protected
+    def edit_quiz_record():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ValueError("풀이 기록을 확인해 주세요.")
+        cloud = store.storage.get()
+        name = data.get("id")
+        entry = quiz_record(cloud, name)
+        if data.get("action") == "delete":
+            if name.startswith("quizlog_muse_"):
+                # Muse 중복 제출 방지용 최초 선택값만 남긴다.
+                cloud.save_workspace(name, "v1", {"choice":entry["choice"], "deleted":True})
+            else:
+                cloud.forget_workspace(name)
+        elif type(data.get("pinned")) is bool:
+            cloud.save_workspace(name, "v1", {**entry, "pinned":data["pinned"]})
+        else:
+            raise ValueError("변경할 기록을 확인해 주세요.")
+        return jsonify(ok=True)
+
+    @app.get("/api/quiz/original")
+    @protected
+    def quiz_original():
+        entry = quiz_record(store.storage.get(), request.args.get("id"))
+        row = saved_card(entry.get("key"))
+        return jsonify(source=row["inputs"][0], answer=row["answer"])
+
+    @app.get("/api/quiz/review")
+    @protected
+    def review_status():
+        states = store.storage.get().load_workspace("quiz_review", "v1") or {}
+        day = quiz.review_day()
+        return jsonify(day=day, cards={key:{k:v for k,v in state.items()
+                       if k in ("step","due","graduated","feature")} for key,state in states.items()})
 
     @app.get("/api/quiz/history")
     @protected
@@ -624,6 +703,12 @@ def create_app(config=None):
             query["state->>feature"] = "eq." + subject
         if result != "all":
             query["state->>result"] = "eq." + result
+        if result == "all":
+            query["state->>result"] = "in.(correct,wrong)"
+        if request.args.get("library") == "1":
+            query.update(select="feature,state", offset=page*100, limit=101)
+            rows = store.storage.get().request("GET", "learning_workspaces", query)
+            return jsonify(items=[{**r["state"],"id":r["feature"]} for r in rows[:100]], more=len(rows)>100)
         rows = store.storage.get().request("GET", "learning_workspaces", query)
         return jsonify(items=[row["state"] for row in rows[:20]], more=len(rows)>20)
 

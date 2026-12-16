@@ -1,9 +1,38 @@
 """학습 카드 기반 4지선다 출제와 독립 검토."""
+from datetime import datetime, timedelta, timezone
 import json
 import random
 import solar
 import learning_store as store
 from web_features import FEATURES
+
+
+REVIEW_DAYS = (1, 3, 7)
+KST = timezone(timedelta(hours=9))
+
+
+def review_day():
+    return datetime.now(KST).date().isoformat()
+
+
+def advance_review(previous, question, correct, day):
+    """복습일 전에 푼 문제나 같은 날 반복한 정답은 단계에 반영하지 않는다."""
+    state = dict(previous or {})
+    today = datetime.fromisoformat(day).date()
+    if not correct:
+        state = dict(start=day, step=0, due=(today + timedelta(days=1)).isoformat())
+    elif state.get("due") and state["due"] <= day:
+        step = state["step"] + 1
+        start = datetime.fromisoformat(state["start"]).date()
+        state["step"] = step
+        if step == len(REVIEW_DAYS):
+            state.update(due=None, graduated=day)
+        else:
+            due = max(today + timedelta(days=1), start + timedelta(days=REVIEW_DAYS[step]))
+            state["due"] = due.isoformat()
+    if state:
+        state.update(previous=question["question"], code=question.get("code", ""), feature=question["feature"])
+    return state
 
 
 def pick(rows, reactions, misses, count=5):
@@ -63,15 +92,23 @@ def valid(q):
             and len({v.strip().casefold() for v in q['options']})==4)
 
 
-def generate(rows, misses):
+def generate(rows, misses, difficulty="mixed", previous_codes=None):
     pending = {i:dict(id=i, topic=r['feature'], source=r['inputs'][0][:700],
                       lesson=r['answer'][:1500], previous=misses.get(r['key'],''))
                for i,r in enumerate(rows)}
+    prompt = WRITE + {
+        "basic": " 기초 난이도입니다. 한 가지 개념과 한 단계의 동작만 묻습니다.",
+        "applied": " 응용 난이도입니다. 짧은 실전 상황에서 두 단계 이상의 판단을 요구하세요.",
+        "mixed": " 기초 개념 확인과 실전 응용을 골고루 섞으세요."
+    }[difficulty]
+    for i, material in pending.items():
+        material["previous_code"] = (previous_codes or {}).get(rows[i]["key"], "")
+    prompt += " previous가 있으면 같은 개념을 다른 상황, 값과 코드로 변형하세요. 보기 순서만 바꾸지 마세요."
     accepted = []
     for _ in range(2):
         if not pending:
             break
-        candidates = [q for q in ask_json(WRITE,list(pending.values())) if valid(q) and q['id'] in pending]
+        candidates = [q for q in ask_json(prompt,list(pending.values())) if valid(q) and q['id'] in pending]
         if not candidates:
             continue
         review = ask_json(REVIEW, [dict(material=pending[q['id']],question=q['question'],
@@ -88,9 +125,11 @@ def generate(rows, misses):
             q['reasons'] = [feedback.get(option) for option in q['options']]
             if not valid(q):
                 continue
-            if any(a['question']==q['question'] for a in accepted) or q['question']==pending[i]['previous']:
-                continue
             code = q.get('code','').strip()
+            if (any((a['question'], a['code']) == (q['question'], code) for a in accepted)
+                    or (pending[i]['previous'] == q['question'] and not (code and pending[i]['previous_code']))
+                    or (code and code == pending[i]['previous_code'].strip())):
+                continue
             if code and code in q['question']:
                 continue
             if code and rows[i]['feature']=='python' and '출력' in q['question'] and 'print(' not in code:
@@ -106,7 +145,7 @@ def generate(rows, misses):
     return accepted
 
 
-def create(cloud, misses, subject="all", count=5, *, selected=None):
+def create(cloud, misses, subject="all", count=5, *, selected=None, mode="auto", reaction="", difficulty="mixed", review=None):
     def pages(table, params):
         offset = 0
         while True:
@@ -116,6 +155,10 @@ def create(cloud, misses, subject="all", count=5, *, selected=None):
                 break
             offset += len(batch)
 
+    if review is None:
+        review = cloud.load_workspace("quiz_review", "v1") or {}
+    day = review_day()
+    due = {k for k, r in review.items() if r.get("due") and r["due"] <= day}
     names = {fn.__name__:name for name,fn in FEATURES.items() if subject in ("all", name)}
     filters = [f'and(feature.eq.{fn.__name__},signature.eq.{store.signature(fn)})' for fn in FEATURES.values() if fn.__name__ in names]
     if selected:
@@ -132,12 +175,31 @@ def create(cloud, misses, subject="all", count=5, *, selected=None):
             return []
         reactions = {r['feature'][9:]:r['state'] for r in pages('learning_workspaces',
             {'feature':'like.reaction_*','order':'feature.asc','select':'feature,state'})}
-        keys = [r['key'] for r in pick(rows,reactions,misses,count)]
+        if reaction:
+            rows = [r for r in rows if reactions.get(r["key"]) == reaction]
+        if mode == "wrong":
+            rows = [r for r in rows if r["key"] in misses or review.get(r["key"], {}).get("due")]
+        elif mode == "due":
+            rows = [r for r in rows if r["key"] in due]
+        if not rows:
+            return []
+        priority = sorted((r for r in rows if r["key"] in due), key=lambda r: review[r["key"]]["due"])
+        others = [r for r in rows if r["key"] not in due]
+        chosen = priority[:count] + pick(others, reactions, misses, max(0, count-len(priority)))
+        keys = [r['key'] for r in chosen]
         records = cloud.request('GET','learning_answers',{'key':'in.('+','.join(keys)+')',
             'initial':'eq.true','select':'feature,key,inputs,answer'})
     for r in records:
         r['feature']=names[r['feature']]
-    questions = generate(records,misses)
+    previous = {k: r.get("previous", "") for k, r in review.items()}
+    previous.update(misses)
+    codes = {k: r.get("code", "") for k, r in review.items()}
+    questions = []
+    # 한 번의 응답이 생성 토큰 한도를 넘지 않도록 나눠 검토한다.
+    for start in range(0, len(records), 5):
+        batch = generate(records[start:start+5], previous, difficulty, codes)
+        questions.extend(q for q in batch if not any(
+            (q.get("question"), q.get("code")) == (old.get("question"), old.get("code")) for old in questions))
     if not questions:
         raise ValueError('검토를 통과한 문제가 없어요. 다른 학습 기록을 추가하거나 다시 시도해 주세요.')
     return questions

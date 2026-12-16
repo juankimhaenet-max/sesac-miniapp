@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from quiz import pick, generate
+from quiz import pick, generate, advance_review, create
 import test_web
 
 class QuizTests(unittest.TestCase):
@@ -57,3 +57,90 @@ class QuizTests(unittest.TestCase):
                 self.assertEqual(query.call_args.args[2]['state->>result'],'eq.wrong')
                 self.assertEqual(query.call_args.args[2]['state->>feature'],'eq.python')
                 self.assertEqual(web.client.get('/api/quiz/history?feature=bad').status_code,400)
+
+    def test_review_calendar(self):
+        q = dict(feature="python", question="출력은?")
+        state = advance_review(None, q, False, "2026-12-16")
+        self.assertEqual(state["due"], "2026-12-17")
+        for day, step, due in [("16",0,"17"),("17",1,"19"),("17",1,"19"),("19",2,"23")]:
+            state = advance_review(state, q, True, "2026-12-"+day)
+            self.assertEqual(state["step"],step)
+            self.assertEqual(state["due"],"2026-12-"+due)
+        state = advance_review(state, q, True, "2026-12-23")
+        self.assertEqual(state["graduated"],"2026-12-23")
+        self.assertIsNone(state["due"])
+        state = advance_review(state, q, False, "2026-12-30")
+        self.assertNotIn("graduated",state)
+        self.assertEqual(state["step"],0)
+
+    def test_review_selection_and_batches(self):
+        from unittest.mock import Mock
+        from web_features import FEATURES
+        cloud = Mock()
+        rows = [dict(feature=FEATURES["python"].__name__, key=str(i)) for i in range(12)]
+        def query(method, table, params):
+            if table == "learning_workspaces":
+                return [dict(feature="reaction_4",state="hard")]
+            if "key" not in params:
+                return rows
+            return [dict(rows[int(k)],inputs=[k],answer="설명") for k in params["key"][4:-1].split(",")]
+        cloud.request.side_effect=query
+        def generate_batch(batch, previous, difficulty, codes):
+            return [dict(question=r["key"]) for r in batch]
+        review = {"4":dict(due="2000-01-01"), "3":dict(due="2999-01-01")}
+        with patch("quiz.generate",side_effect=generate_batch) as generate_mock:
+            questions = create(cloud,{},count=10,review=review,difficulty="applied")
+            self.assertEqual(len(questions),10)
+            self.assertEqual(generate_mock.call_count,2)
+            self.assertEqual(generate_mock.call_args.args[2],"applied")
+            self.assertEqual(create(cloud,{},mode="due",review=review),[dict(question="4")])
+            self.assertEqual(create(cloud,{},mode="wrong",reaction="hard",review=review),[dict(question="4")])
+            self.assertEqual(create(cloud,{},mode="wrong",review={}),[])
+
+    def test_quiz_settings_and_record_access(self):
+        web=test_web.WebTests()
+        web.setUp()
+        web.login()
+        headers={"X-CSRF-Token":"csrf"}
+        def post(path, data):
+            return web.client.post("/api/quiz/"+path,json=data,headers=headers)
+        for invalid in (dict(subject="bad"),dict(mode="bad"),dict(count=6),dict(reaction="all"),dict(difficulty=5)):
+            self.assertEqual(post("start",invalid).status_code,400)
+        self.assertEqual(post("record",dict(id="dashboard_order",action="delete")).status_code,400)
+        entry=dict(question="원래 질문",code="print(1)",key="a"*64,choice=1)
+        with patch("cloud_store.CloudStore.load_workspace",return_value=entry), patch(
+                "cloud_store.CloudStore.save_workspace") as save, patch("quiz.create",return_value=[]) as build:
+            name="quizlog_muse_test"
+            self.assertEqual(post("record",dict(id=name,pinned=True)).status_code,200)
+            self.assertTrue(save.call_args.args[2]["pinned"])
+            self.assertEqual(post("start",dict(variant=name)).status_code,200)
+            self.assertEqual(build.call_args.kwargs["selected"],[entry["key"]])
+            self.assertEqual(build.call_args.args[1][entry["key"]],"원래 질문")
+            self.assertEqual(post("record",dict(id=name,action="delete")).status_code,200)
+            self.assertEqual(save.call_args.args[2],dict(choice=1,deleted=True))
+        with patch("cloud_store.CloudStore.load_workspace",return_value=None):
+            self.assertEqual(web.client.get("/api/quiz/original?id=quizlog_a").status_code,400)
+
+    def test_variant_rejects_reused_code(self):
+        row = dict(key="k", feature="python", inputs=["print"], answer="출력")
+        q = dict(id=0, question="결과는?", code="print(1)", options=list("1234"),
+                 correct=0, reasons=list("가나다라"))
+        review = dict(id=0, correct=0, valid=True, feedback=dict(zip(q["options"],q["reasons"])))
+        with patch("quiz.ask_json", side_effect=[[q],[review],[q],[review]]):
+            self.assertFalse(generate([row], {"k":"기존 문제"}, "basic", {"k":"print(1)"}))
+
+    def test_review_deleted_with_learning_card(self):
+        import learning_store as store
+        from unittest.mock import Mock
+        from web_features import FEATURES
+        fn = FEATURES["python"]
+        key = store.identity(fn, ("print",))[0]
+        cloud = Mock()
+        cloud.load_workspace.side_effect=lambda name, version: {key:"old","keep":"other"} if name.startswith("quiz_") else None
+        token = store.storage.set(cloud)
+        try:
+            store.edit_history(fn, deleted=["print"])
+        finally:
+            store.storage.reset(token)
+        for name in ("quiz_review","quiz_misses"):
+            cloud.save_workspace.assert_any_call(name, "v1", {"keep":"other"})

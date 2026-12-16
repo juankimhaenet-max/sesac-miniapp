@@ -1974,13 +1974,47 @@ function quizButton(label,action,style=''){
   button.onclick=action;
   return button;
 }
+const quizPrefs={mode:'auto',subject:'all',count:'5',difficulty:'mixed',reaction:''};
+const quizSubjects={all:'전체 과목',python:'Python',task:'Git 작업순서',command:'Git 명령어'};
+const logPrefs={search:'',result:'all',days:'0',origin:'all',sort:'new',pinned:false};
+function quizSelect(label,items,prefs,field,change){
+  const wrap=element('label','quiz-field',label);
+  const select=element('select');
+  for(const [value,text] of Object.entries(items))select.add(new Option(text,value));
+  select.value=prefs[field];
+  select.onchange=()=>{prefs[field]=select.value;change();};
+  wrap.append(select);
+  return wrap;
+}
 function quizIntro(){
-  quizRun++;
-  quizPanel.replaceChildren(element('small','','INSTEP  /  REVIEW'),
-    element('h1','','맞춤 퀴즈'),
-    element('p','','내가 헷갈린 개념부터 다시 풀어보세요. 지난 오답과 표시한 기록을 먼저 고르고, 다른 주제도 섞어 최대 5문제를 만들어요.'),
-    quizButton('내 기록으로 시작하기',()=>startQuiz(),'quiz-primary'),
-    quizButton('예약 퀴즈 열기',()=>startQuiz(true)));
+  quizKeyAction=null;
+  const run=++quizRun;
+  const modes=element('div','quiz-modes'),fields=element('div','quiz-settings');
+  const summary=element('p','quiz-estimate'),due=element('span','review-status','복습 일정을 확인하고 있어요.');
+  function refresh(){
+    for(const btn of modes.children)btn.setAttribute('aria-pressed',String(btn.value===quizPrefs.mode));
+    const count=Number(quizPrefs.count);
+    summary.textContent='약 '+count+'~'+count*2+'분 · 학습 기록과 검토 결과에 따라 최대 '+count+'문제까지 출제해요.';
+  }
+  for(const [key,label,desc] of [['auto','맞춤 퀴즈','복습할 개념부터 골고루'],['wrong','오답 복습','아직 졸업하지 않은 개념'],['due','오늘의 복습','복습일이 된 문제부터']]){
+    const btn=quizButton('',()=>{quizPrefs.mode=key;refresh();});
+    btn.value=key;btn.append(element('strong','',label),element('span','',desc));modes.append(btn);
+  }
+  fields.append(quizSelect('과목',quizSubjects,quizPrefs,'subject',refresh),
+    quizSelect('문제 수',{3:'3문제',5:'5문제',10:'10문제'},quizPrefs,'count',refresh),
+    quizSelect('난이도',{mixed:'혼합',basic:'기초',applied:'응용'},quizPrefs,'difficulty',refresh),
+    quizSelect('학습 표시',{'':'모든 기록',...Object.fromEntries(Object.entries(reactions).map(([k,v])=>[k,v.join(' ')]))},quizPrefs,'reaction',refresh));
+  refresh();
+  quizPanel.replaceChildren(element('small','','INSTEP  /  QUIZ'),element('h1','','맞춤 퀴즈'),due,modes,fields,summary,
+    quizButton('퀴즈 시작',()=>startQuiz(false,null,{...quizPrefs,count:Number(quizPrefs.count)}),'quiz-primary'),
+    quizButton('Muse 예약 퀴즈',()=>startQuiz(true)),
+    quizButton('풀이 기록',()=>openQuizView('quiz-history')));
+  $('quiz').scrollTop=0;
+  api('/api/quiz/review').then(({cards,day})=>{
+    if(run!==quizRun)return;
+    const states=Object.values(cards),ready=states.filter(s=>s.due&&s.due<=day).length;
+    due.textContent='오늘 복습 '+ready+'개 · 졸업 '+states.filter(s=>s.graduated).length+'개　 오답은 1·3·7일 뒤에 다시 만나요.';
+  }).catch(()=>{due.textContent='복습 일정을 불러오지 못했어요. 퀴즈는 시작할 수 있어요.';});
 }
 function openQuizView(id){
   if(busy)return;
@@ -1999,10 +2033,39 @@ function openQuizView(id){
 }
 for(const id of ['quiz-open','quiz-history'])$(id).onclick=()=>openQuizView(id);
 
-function showAttempt(q,date){
+function openLesson(record){
+  const body=$('dash-body');
+  body.replaceChildren(element('pre','',record.source));markdown(body,record.answer);
+  if(!detail.open)detail.showModal();
+  detail.scrollTop=0;
+}
+function quizPin(q,refresh){
+  const pin=quizButton('',async()=>{
+    pin.disabled=true;
+    try{
+      await api('/api/quiz/record',{id:q.id,pinned:!q.pinned});
+      q.pinned=!q.pinned;paint();refresh?.();
+      toast(q.pinned?'문제를 고정했어요.':'고정을 해제했어요.');
+    }catch(error){toast(error.message);}
+    finally{pin.disabled=false;}
+  },'quiz-pin');
+  function paint(){
+    pin.setAttribute('aria-label',q.pinned?'문제 고정 해제':'문제 고정');
+    pin.setAttribute('aria-pressed',String(!!q.pinned));
+  }
+  pin.innerHTML='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 3h10v2l-1.5 1v5l3 3v1H5.5v-1l3-3V6L7 5Z"/><path d="M12 15v6"/></svg>';
+  paint();return pin;
+}
+function startVariant(id){
+  if(!$('quiz-open').classList.contains('active'))openQuizView('quiz-open');
+  startQuiz(false,null,{variant:id});
+}
+function showAttempt(q,date,refresh){
   const body=$('dash-body');
   body.replaceChildren(element('small','',date+' · '+names[q.feature]),element('h3','',q.question));
-  if(q.code)body.append(element('pre','',q.code));
+  if(q.code){
+    const code=element('pre');highlightCode(code,q.code,q.feature==='python'?'python':'bash');body.append(code);
+  }
   q.options.forEach((option,i)=>{
     const label=[i===q.choice?'내 선택':'',i===q.correct?'정답':''].filter(Boolean).join(' · ');
     const row=element('div','log-option',(i+1)+'. '+option);
@@ -2012,86 +2075,208 @@ function showAttempt(q,date){
   body.append(element('h3','','해설'));
   if(q.choice!==q.correct)markdown(body,'**내 선택** · '+q.reasons[q.choice]);
   markdown(body,'**정답** · '+q.reasons[q.correct]);
-  $('dash-detail').showModal();
-  $('dash-detail').scrollTop=0;
+  const actions=element('div','detail-related quiz-record-tools');
+  actions.append(quizPin(q,refresh));
+  if(q.key)actions.append(quizButton('원본 학습 기록',async()=>{
+    try{
+      const lesson=await api('/api/quiz/original?id='+encodeURIComponent(q.id));
+      if(detail.open&&actions.isConnected)openLesson(lesson);
+    }catch(error){toast(error.message);}
+  }),quizButton('변형 문제 풀기',()=>{detail.close();startVariant(q.id);}));
+  actions.append(quizButton('기록 삭제',async e=>{
+    if(!confirm('이 풀이 기록만 삭제할까요? 학습 카드와 복습 일정은 유지됩니다.'))return;
+    e.currentTarget.disabled=true;
+    try{
+      await api('/api/quiz/record',{id:q.id,action:'delete'});
+      detail.close();await refresh(q.id);
+    }catch(error){toast(error.message);actions.lastChild.disabled=false;}
+  }));
+  body.append(actions);detail.showModal();detail.scrollTop=0;
 }
-function loadQuizLog(result='all'){
+function countUp(node,total,suffix=''){
+  node.textContent=total+suffix;
+  if(!motionOK())return;
+  const start=performance.now();
+  function tick(now){
+    if(!node.isConnected)return;
+    const t=Math.min(1,Math.max(0,(now-start)/570));
+    node.textContent=Math.round(total*(1-(1-t)**3))+suffix;
+    if(t<1)requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+async function loadQuizLog(){
   const run=++quizRun;
-  const head=element('div','log-head');
+  const head=element('div','log-head'),tools=element('div','quiz-log-tools'),groups=element('div','log-groups');
+  const search=element('input');search.type='search';search.placeholder='문제, 코드, 해설 검색';search.value=logPrefs.search;
+  search.setAttribute('aria-label',search.placeholder);
+  const attempts=[],sections=[],review={};
+  let day='';
   head.append(element('h2','','Quiz History'));
-  for(const [key,label] of Object.entries({all:'전체',correct:'정답',wrong:'오답'})){
-    const b=quizButton(label,()=>loadQuizLog(key));
-    b.setAttribute('aria-pressed',String(key===result));
-    head.append(b);
+  for(const [key,label] of Object.entries({all:'전체',correct:'정답',wrong:'오답',done:'복습 졸업'})){
+    const btn=quizButton(label,()=>{logPrefs.result=key;render();});
+    btn.value=key;head.append(btn);
   }
-  const groups=element('div','log-groups');
-  quizPanel.replaceChildren(head,groups);
-  $('quiz').scrollTop=0;
-  for(const [subject,title] of Object.entries({python:'파이썬',command:'Git 명령어',task:'작업순서'})){
-    const section=element('section','log-section');
-    const list=element('div','log-list');
-    section.append(element('h3','',title),list);
-    groups.append(section);
-    async function loadPage(page){
-      showSkeleton(list,'풀이 기록을 불러오는 중…',3);
-      list.scrollTop=0;
-      try{
-        const data=await api('/api/quiz/history?result='+result+'&feature='+subject+'&page='+page);
-        if(run!==quizRun)return;
-        list.textContent=data.items.length?'':'해당하는 풀이 기록이 없어요.';
-        for(const q of data.items){
+  const pinned=quizButton('고정',()=>{logPrefs.pinned=!logPrefs.pinned;render();});
+  tools.append(search,quizSelect('기간',{0:'전체 기간',7:'최근 7일',30:'최근 30일'},logPrefs,'days',render),
+    quizSelect('출제',{all:'전체',app:'INSTEP',muse:'Muse',selected:'선택 퀴즈',variant:'변형 문제'},logPrefs,'origin',render),
+    quizSelect('정렬',{new:'최신순',old:'오래된순',miss:'많이 틀린 순'},logPrefs,'sort',render),pinned);
+  search.oninput=()=>{logPrefs.search=search.value;render();};
+  quizPanel.replaceChildren(head,tools,groups);$('quiz').scrollTop=0;
+  for(const feature of ['python','command','task']){
+    const section=element('section','log-section'),list=element('div','log-list'),title=element('h3');
+    title.textContent=quizSubjects[feature];section.append(title,list);groups.append(section);
+    sections.push({feature,title,list});showSkeleton(list,'풀이 기록을 불러오는 중…',3);
+  }
+  function render(keep=false){
+    for(const btn of head.querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn.value===logPrefs.result));
+    pinned.setAttribute('aria-pressed',String(logPrefs.pinned));
+    const query=logPrefs.search.trim().toLowerCase(),cutoff=Date.now()-Number(logPrefs.days)*86400000;
+    const misses=new Map();
+    for(const q of attempts)if(q.result==='wrong')misses.set(q.key||q.question,(misses.get(q.key||q.question)||0)+1);
+    for(const {feature,title,list} of sections){
+      const rows=attempts.filter(q=>q.feature===feature&&(!Number(logPrefs.days)||Date.parse(q.answered)>=cutoff)&&
+        (!logPrefs.pinned||q.pinned)&&(!query||[q.question,q.code,...q.options,...q.reasons].some(t=>t?.toLowerCase().includes(query)))&&
+        (logPrefs.origin==='all'||(logPrefs.origin==='app'?q.origin!=='muse':q.origin===logPrefs.origin)));
+      const correct=rows.filter(q=>q.result==='correct').length;
+      const percent=rows.length?Math.round(correct/rows.length*100):0;
+      const meter=element('progress');meter.max=100;meter.value=percent;meter.setAttribute('aria-label','정답률');
+      const rate=element('span');title.replaceChildren(quizSubjects[feature],meter,rate,element('small','',correct+' / '+rows.length+'문제'));
+      if(rows.length)countUp(rate,percent,'%');else rate.textContent='—';
+      const visible=rows.filter(q=>logPrefs.result==='all'||q.result===logPrefs.result||
+        (logPrefs.result==='done'&&review[q.key]?.graduated));
+      if(logPrefs.sort==='old')visible.reverse();
+      if(logPrefs.sort==='miss')visible.sort((a,b)=>(misses.get(b.key||b.question)||0)-(misses.get(a.key||a.question)||0));
+      const previousTop=keep===true?list.scrollTop:0;
+      const limit=keep===true?Math.max(30,list.querySelectorAll('.log-row').length):30;
+      list.replaceChildren();list.scrollTop=0;
+      if(!visible.length)list.textContent='해당하는 풀이 기록이 없어요.';
+      let offset=0;
+      function more(size=30){
+        for(const q of visible.slice(offset,offset+size)){
           const date=new Date(q.answered).toLocaleDateString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit'});
-          const row=quizButton('',()=>showAttempt(q,date),'log-row');
-          const ok=q.choice===q.correct;
-          row.append(element('strong',ok?'log-ok':'log-miss',ok?'✓ 정답':'✕ 오답'),element('span','',q.question),element('time','',date));
-          list.append(row);
+          const row=quizButton('',()=>showAttempt(q,date,async id=>{
+            if(id){
+              await animateDash(row,[{opacity:1},{opacity:0,scale:'.92'}],170)?.finished;
+              attempts.splice(attempts.indexOf(q),1);
+            }
+            const old=new Map([...list.children].map(el=>[el.dataset.id,el.getBoundingClientRect().top]));
+            render(true);
+            if(id)for(const el of list.children){
+              const y=old.get(el.dataset.id)-el.getBoundingClientRect().top;
+              if(y>0&&y<100)animateDash(el,[{translate:'0 '+y+'px'},{translate:'none'}]);
+            }
+          }),'log-row');
+          row.dataset.id=q.id;
+          const ok=q.result==='correct',state=review[q.key];
+          row.append(element('strong',ok?'log-ok':'log-miss',ok?'✓ 정답':'✕ 오답'),element('span','',(q.pinned?'◆ ':'')+q.question));
+          if(state?.graduated||state?.due){
+            const badge=element('small','review-badge',state.graduated?'✓ 졸업':state.due<=day?'복습일':state.due.slice(5)+' 복습');
+            row.append(badge);
+          }
+          row.append(element('time','',date));list.append(row);
         }
-        if(page)list.append(quizButton('이전',()=>loadPage(page-1)));
-        if(data.more)list.append(quizButton('다음',()=>loadPage(page+1)));
-      }catch(error){
-        if(run===quizRun)list.replaceChildren(element('p','',error.message),quizButton('다시 시도',()=>loadPage(page)));
+        offset+=size;
+        if(visible.length>offset)list.append(quizButton('더 보기',e=>{e.currentTarget.remove();more();}));
       }
+      more(limit);list.scrollTop=previousTop;
     }
-    loadPage(0);
+  }
+  try{
+    const stats=await api('/api/quiz/review');
+    if(run!==quizRun)return;
+    day=stats.day;Object.assign(review,stats.cards);
+    for(let page=0;;page++){
+      const data=await api('/api/quiz/history?library=1&page='+page);
+      if(run!==quizRun)return;
+      attempts.push(...data.items.map(q=>({...q,origin:q.origin||(q.id.startsWith('quizlog_muse_')?'muse':'auto')})));
+      if(!data.more)break;
+    }
+    render();
+  }catch(error){
+    if(run===quizRun)groups.replaceChildren(element('p','',error.message),quizButton('다시 시도',loadQuizLog));
   }
 }
-async function startQuiz(scheduled=false,keys=null){
+let quizKeyAction=null;
+document.addEventListener('keydown',e=>{
+  if(!quizKeyAction||$('quiz').hidden||!$('quiz-open').classList.contains('active')||
+    e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]')||
+    e.target.closest('textarea,select,input,[contenteditable=true]'))return;
+  quizKeyAction(e);
+});
+async function startQuiz(scheduled=false,keys=null,settings={}){
   const run=++quizRun;
+  quizKeyAction=null;
   quizPanel.replaceChildren(window.instepSplash.create('학습 기록을 바탕으로 문제를 만들고 검토하고 있어요.'));
   let round;
-  try{round=scheduled?await api('/api/quiz/scheduled'):await api('/api/quiz/start',keys?{keys}:{});}
+  try{round=scheduled?await api('/api/quiz/scheduled'):await api('/api/quiz/start',keys?{keys}:settings);}
   catch(error){
-    if(run===quizRun)quizPanel.replaceChildren(element('p','',error.message),quizButton('다시 시도',()=>startQuiz(scheduled,keys),'quiz-primary'),quizButton('뒤로',quizIntro));
+    if(run===quizRun)quizPanel.replaceChildren(element('p','',error.message),quizButton('다시 시도',()=>startQuiz(scheduled,keys,settings),'quiz-primary'),quizButton('뒤로',quizIntro));
     return;
   }
   if(run!==quizRun)return;
   if(!round.questions.length){
-    quizPanel.replaceChildren(element('h2','','첫 학습 기록을 만들어 보세요'),
-      element('p','','파이썬이나 Git에 대해 질문한 뒤 돌아오면 복습 문제를 만들 수 있어요.'),
-      quizButton('학습하러 가기',closeQuiz,'quiz-primary'));
+    quizPanel.replaceChildren(element('h2','','조건에 맞는 학습 기록이 없어요'),
+      element('p','','복습 일정과 과목, 학습 표시를 확인하거나 먼저 질문을 남겨 보세요.'),
+      quizButton('출제 조건 변경',quizIntro,'quiz-primary'),quizButton('학습하러 가기',closeQuiz));
     return;
   }
   function play(indices,retry=false){
-    const wrong=[];
+    const wrong=[],results=[],start=performance.now();
+    let combo=0;
     function show(pos){
+      quizKeyAction=null;$('quiz').scrollTop=0;
       if(pos===indices.length){
-        quizPanel.replaceChildren(element('small','',retry?'다시 풀기 결과':'첫 풀이 결과'),
-          element('h1','',(indices.length-wrong.length)+' / '+indices.length+' 정답'),
-          element('p','',wrong.length?'틀린 개념은 다음 퀴즈에서도 먼저 복습해요.':'이번 문제를 모두 맞혔어요.'));
+        const score=results.length-wrong.length;
+        const percent=Math.round(score/indices.length*100);
+        const ring=element('div','score-ring'),number=element('strong');
+        ring.append(number);
+        const list=element('div','quiz-breakdown');
+        results.forEach((entry,i)=>{
+          const ok=entry.correct===entry.choice;
+          const row=quizButton((i+1)+'  '+(ok?'✓':'✕'),()=>openLesson(entry),ok?'log-ok':'log-miss');
+          row.setAttribute('aria-label',(i+1)+'번 '+(ok?'정답':'오답')+' 학습 기록 열기');
+          list.append(row);
+        });
+        const seconds=Math.round((performance.now()-start)/1000);
+        quizPanel.replaceChildren(element('small','',retry?'다시 풀기 결과':'풀이 결과'),ring,
+          element('h1','',score+' / '+indices.length+' 정답'),
+          element('p','',Math.floor(seconds/60)+'분 '+seconds%60+'초 · 문제당 평균 '+Math.round(seconds/indices.length)+'초'),
+          list,element('p','',wrong.length?'다시 볼 개념 · '+results.filter(r=>r.choice!==r.correct).map(r=>r.source.slice(0,30)).join(' · '):'모든 문제를 맞혔어요!'));
+        function fill(){
+          countUp(number,percent,'%');
+          ring.style.setProperty('--score',percent+'%');
+          animateDash(ring,[{'--score':'0%'},{'--score':percent+'%'}],800);
+        }
+        fill();ring.onpointerenter=fill;
+        if(!wrong.length){
+          const cat=element('img','quiz-cat');cat.src='/assets/instep-symbol.svg';cat.alt='만점';
+          ring.append(cat);celebrateCorrect(ring,24);
+        }
         if(wrong.length&&!scheduled)quizPanel.append(quizButton('틀린 문제 다시 풀기',()=>play(wrong,true),'quiz-primary'));
-        quizPanel.append(quizButton('새 퀴즈',()=>startQuiz()),quizButton('학습 기록 보기',()=>toggleDashboard(true)));
+        const miss=results.find(r=>r.choice!==r.correct&&r.log_id);
+        if(miss)quizPanel.append(quizButton('첫 오답 변형 문제',()=>startVariant(miss.log_id)));
+        quizPanel.append(quizButton('새 퀴즈',quizIntro),quizButton('풀이 기록',()=>openQuizView('quiz-history')),
+          quizButton('학습 기록 보기',()=>toggleDashboard(true)));
         return;
       }
       const index=indices[pos],q=round.questions[index];
-      quizPanel.replaceChildren(element('small','',topics[q.feature]+'  ·  '+(retry?'재도전':'맞춤 퀴즈')+'   '+(pos+1)+' / '+indices.length),
-        element('h2','',q.question));
+      const head=element('div','quiz-stage-head'),progress=element('div','quiz-track'),bar=element('i');
+      const label=retry?'재도전':scheduled?'예약 퀴즈':settings.variant?'변형 문제':'맞춤 퀴즈';
+      const counter=element('span','quiz-counter',(pos+1)+' / '+indices.length);
+      head.append(element('small','',topics[q.feature]+'  ·  '+label),counter);
+      progress.append(bar);
+      bar.style.width=((pos+1)/indices.length*100)+'%';
+      animateDash(bar,[{width:(pos/indices.length*100)+'%'},{width:bar.style.width}],450);
+      quizPanel.replaceChildren(head,progress,element('h2','',q.question));
       if(q.code){
         const pre=element('pre');
         highlightCode(pre,q.code,q.feature==='python'?'python':'bash');
         quizPanel.append(pre);
       }
-      const feedback=element('div','quiz-feedback');
-      const options=q.options.map((label,i)=>quizButton((i+1)+'.  '+label,async()=>{
+      const feedback=element('div','quiz-feedback'),hint=element('div','quiz-keys','1 – 4 선택　·　Enter 다음 문제');
+      const options=q.options.map((label,i)=>quizButton('',async()=>{
+        quizKeyAction=null;
         options.forEach(b=>b.disabled=true);
         feedback.textContent='채점하고 있어요…';
         try{
@@ -2101,27 +2286,62 @@ async function startQuiz(scheduled=false,keys=null){
           if(run!==quizRun)return;
           const chosen=answer.choice??i;
           const ok=chosen===answer.correct;
+          results.push({...answer,choice:chosen});
+          combo=ok?combo+1:0;
           if(!ok){wrong.push(index);options[chosen].classList.add('incorrect');}
-          options[answer.correct].classList.add('correct');
-          if(ok)celebrateCorrect(options[chosen]);
-          feedback.replaceChildren(element('strong','',ok?'정답이에요!':'정답은 '+(answer.correct+1)+'번이에요.'));
+          const correct=options[answer.correct];
+          correct.classList.add('correct');
+          const check=element('span','quiz-check');
+          check.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6" pathLength="1"/></svg>';
+          correct.append(check);
+          if(ok)celebrateCorrect(options[chosen],Math.min(24,8+combo*4));
+          feedback.replaceChildren(element('strong',ok?'log-ok':'log-miss',ok?'정답이에요!':'정답은 '+(answer.correct+1)+'번이에요.'));
+          if(combo>1)feedback.append(element('small','quiz-combo',combo+' 연속 정답'));
+          if(answer.log_id)feedback.append(quizPin({id:answer.log_id,pinned:answer.pinned}));
           if(chosen!==i)feedback.append(element('p','','이미 제출한 첫 답안 '+(chosen+1)+'번으로 채점했어요.'));
           if(!ok)feedback.append(element('p','','내가 고른 보기 · '+answer.reasons[chosen]));
-          feedback.append(element('p','',answer.reasons[answer.correct]),
-            quizButton('학습 기록 다시 보기',()=>{
-              const body=$('dash-body');
-              body.replaceChildren(element('pre','',answer.source));
-              markdown(body,answer.answer);
-              $('dash-detail').showModal();
-            }),quizButton(pos+1===indices.length?'결과 보기':'다음 문제',()=>show(pos+1),'quiz-primary'));
+          feedback.append(element('p','',answer.reasons[answer.correct]));
+          if(answer.progress?.graduated){
+            const pass=element('small','review-pass','✓ 3단계 복습 졸업');
+            feedback.append(pass);
+            animateDash(pass,[{color:'#ffa6a6',opacity:.3,translate:'-6px 0'},{color:'#93dabe',opacity:1,translate:'none'}],550);
+          }
+          else if(answer.progress?.due)feedback.append(element('small','review-pass','다음 복습 · '+answer.progress.due));
+          const next=quizButton(pos+1===indices.length?'결과 보기':'다음 문제',async()=>{
+            if(next.disabled)return;
+            next.disabled=true;quizKeyAction=null;
+            await animateDash(quizPanel,[{opacity:1},{opacity:0,translate:'-18px 0'}],135)?.finished;
+            if(run===quizRun)show(pos+1);
+          },'quiz-primary');
+          feedback.append(quizButton('학습 기록 다시 보기',()=>openLesson(answer)),next);
+          hint.textContent='Enter로 '+next.textContent;
+          quizKeyAction=e=>{
+            if(e.key==='Enter'&&(!e.target.closest('button')||e.target===next||e.target.disabled)){
+              e.preventDefault();next.click();
+            }
+          };
+          animateDash(feedback,[{opacity:0,translate:'0 -6px'},{opacity:1,translate:'none'}]);
           feedback.scrollIntoView({block:'nearest'});
         }catch(error){
+          if(run!==quizRun)return;
           feedback.replaceChildren(element('p','',error.message),quizButton('처음으로',quizIntro));
-          options.forEach(b=>b.disabled=false);
+          options.forEach(b=>b.disabled=false);quizKeyAction=choose;
         }
       },'quiz-option'));
-      quizPanel.append(...options,feedback);
-      $('quiz').scrollTop=0;
+      function choose(e){
+        if(/^[1-4]$/.test(e.key)){e.preventDefault();options[Number(e.key)-1].click();}
+      }
+      quizKeyAction=choose;
+      options.forEach((btn,i)=>{
+        btn.append(element('b','',i+1),element('span','',q.options[i]));
+        btn.onpointermove=e=>{
+          const rect=btn.getBoundingClientRect();
+          btn.style.setProperty('--qx',(e.clientX-rect.left)+'px');
+          btn.style.setProperty('--qy',(e.clientY-rect.top)+'px');
+        };
+      });
+      quizPanel.append(...options,hint,feedback);
+      animateDash(quizPanel,[{opacity:.4,translate:'18px 0'},{opacity:1,translate:'none'}],220);
     }
     show(0);
   }
@@ -2404,14 +2624,14 @@ field.addEventListener('input',()=>{
   clearTimeout(typingTimer);
   typingTimer=setTimeout(()=>$('composer').classList.remove('typing'),600);
 });
-function celebrateCorrect(button){
+function celebrateCorrect(button,count=12){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const burst=element('span','correct-burst');
   burst.setAttribute('aria-hidden','true');
   button.append(burst);
-  for(let i=0;i<12;i++){
+  for(let i=0;i<count;i++){
     const star=element('i','','✦');
-    star.style.setProperty('--angle',i*30+'deg');
+    star.style.setProperty('--angle',i*360/count+'deg');
     star.style.setProperty('--reach',24+(i%3)*12+'px');
     burst.append(star);
   }
