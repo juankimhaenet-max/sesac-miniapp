@@ -14,6 +14,59 @@ class WebTests(unittest.TestCase):
         with self.client.session_transaction() as s:s.update(owner=owner,csrf='csrf')
     def ask(self,**body):
         return self.client.post('/api/ask',json=body,headers={'X-CSRF-Token':'csrf'})
+    def test_dashboard_library_and_notes(self):
+        from cloud_store import CloudStore
+        from learning_store import identity
+        key = identity(FEATURES["python"], ("print",))[0]
+        row = dict(key=key, feature=FEATURES["python"].__name__, inputs=["print"],
+                   answer="출력", used="2026-12-16T00:00:00Z")
+        headers = {"X-CSRF-Token": "csrf"}
+        url = "/api/dashboard/library"
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.login()
+        saved = {}
+        def request(cloud, method, table, params=None, body=None, **kwargs):
+            if table == "learning_answers":
+                return [row] if cloud.owner == "alice" else []
+            if method == "POST":
+                saved[body["feature"]] = body["state"]
+                return []
+            return [dict(feature=k, state=v) for k, v in saved.items()]
+        with patch.object(CloudStore, "request", autospec=True, side_effect=request):
+            def update(**fields):
+                return self.client.post("/api/dashboard/card", json=dict(key=key, **fields), headers=headers)
+            self.assertEqual(update(note="기억할 점").status_code, 200)
+            self.assertEqual(update(note="x"*501).status_code, 400)
+            update(pinned=True)
+            update(view=True)
+            data = self.client.get(url).json
+            self.assertEqual(data["cards"][0]["source"], "print")
+            state = data["states"]["card_"+key]
+            self.assertEqual((state["views"], state["pinned"], state["note"]), (1, True, "기억할 점"))
+            self.login("bob")
+            self.assertEqual(update(note="수정").status_code, 400)
+
+    def test_dashboard_selected_quiz(self):
+        self.login()
+        def start(keys):
+            return self.client.post("/api/quiz/start", json={"keys":keys}, headers={"X-CSRF-Token":"csrf"})
+        key = "b"*64
+        for keys in ([], [key,key], ["invalid"], [str(i)*64 for i in range(6)]):
+            self.assertEqual(start(keys).status_code, 400)
+        row = dict(key=key, feature=FEATURES["python"].__name__, inputs=["print"], answer="출력")
+        with patch("cloud_store.CloudStore.load_workspace",return_value={}), patch(
+                "cloud_store.CloudStore.request",return_value=[row]) as query, patch(
+                "cloud_store.CloudStore.save_workspace"), patch("quiz.generate", return_value=[
+                    dict(question="문제",feature="python",correct=1,options=["a","b","c","d"])]) as generate:
+            result = start([key])
+            self.assertEqual(result.status_code, 200)
+            self.assertNotIn("correct", result.json["questions"][0])
+            self.assertEqual(query.call_args.args[2]["key"], "in.("+key+")")
+            self.assertEqual(generate.call_args.args[0][0]["key"], key)
+            query.return_value=[]
+            self.assertNotEqual(start([key]).status_code, 200)
+            generate.assert_called_once()
+
     @patch("cloud_store.CloudStore.request")
     def test_history_preview(self, request):
         url = "/api/history/preview"
@@ -70,6 +123,11 @@ class WebTests(unittest.TestCase):
         chat.return_value = {"choices":[{"message":{"content":json.dumps(result)}}]}
         self.assertEqual(diagram().json, result)
         self.assertEqual(chat.call_args.args[0][-1]["content"], "추가 해설")
+        with patch("cloud_store.CloudStore.request",return_value=[dict(inputs=["print"],answer="저장 해설")]):
+            body.update(dashboard=True,index=0)
+            self.assertEqual(diagram().json,result)
+            self.assertEqual(chat.call_args.args[0][-1]["content"], "저장 해설")
+            body.update(dashboard=False,index=2)
         result.update(type="flow", nodes=[dict(label=str(i), detail="단계") for i in range(5)])
         chat.return_value = {"choices":[{"message":{"content":json.dumps(result)}}]}
         self.assertEqual(diagram().json, result)

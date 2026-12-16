@@ -49,7 +49,14 @@
 <section id="dashboard" hidden>
 <div class="dash-head"><h1>History Dashboard</h1>
 <div id="dash-tabs"><button data-topic="all">전체</button><button data-topic="python">Python</button><button data-topic="task">Git 작업순서</button><button data-topic="command">Git 명령어</button></div>
+<div class="dash-utilities">
+<button id="dash-find" aria-label="학습 기록 검색"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>
+<input id="dash-search" type="search" placeholder="질문, 해설, 메모 검색" aria-label="학습 기록 검색어" hidden>
+<select id="dash-sort" aria-label="기록 정렬"><option value="custom">사용자 지정순</option><option value="recent">최신순</option><option value="old">오래된순</option><option value="views">자주 열어본 순</option></select>
+<button id="dash-review" aria-pressed="false">빠른 복습</button>
+</div>
 <div class="dash-pages">
+<button id="dash-quiz" hidden>선택 퀴즈</button>
 <button id="dash-delete" hidden disabled>선택 삭제</button><button id="dash-save" type="button" hidden>저장하기</button>
 <button id="dash-edit" aria-label="카드 편집" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg></button>
 <button id="dash-reaction" type="button" aria-label="이모지 필터" title="이모지 필터" aria-expanded="false" aria-controls="dash-choices">☺</button>
@@ -64,7 +71,7 @@
 
 <div class="resource-tabs" role="tablist" aria-label="학습 서랍 보기"><button id="resource-tab-examples" role="tab" aria-controls="resource-examples" aria-selected="true" data-resource-view="examples">필수 예시 <span id="example-count"></span></button><button id="resource-tab-history" role="tab" aria-controls="resource-history" aria-selected="false" tabindex="-1" data-resource-view="history">학습 기록 <span id="history-count"></span></button></div><button id="expand-resources" aria-expanded="false" title="필수 예시와 학습 기록 펼치기"><span class="resource-close-label">닫기 (ESC)</span></button></div><div class="resource-content"><div class="resource-header"><h2>나의 학습 서랍</h2><p id="resource-context" class="resource-intro">필요한 예시와 지난 질문을 꺼내 보세요.</p><input id="filter" type="search" placeholder="예시와 기록 찾기" aria-label="예시와 기록 검색"></div><div class="resource-scroll"><section id="resource-examples" role="tabpanel" aria-labelledby="resource-tab-examples"><button id="fold-examples" type="button">모두 접기</button><div id="examples"></div></section><section id="resource-history" role="tabpanel" aria-labelledby="resource-tab-history" hidden><div class="history-toolbar"><span id="history-summary"></span><div class="history-edit-actions"><button id="history-delete" type="button" hidden>선택 삭제</button><button id="history-save" type="button" hidden>저장하기</button><button id="history-edit" type="button" aria-label="학습 기록 편집" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg></button></div></div><div id="history"></div></section></div><p class="muted">계정에 안전하게 저장해요.</p></div><div id="drawer-grip" role="separator" aria-orientation="vertical" aria-label="학습 서랍 너비" tabindex="0"></div></aside>
 </div>
-<dialog id="dash-detail"><button id="dash-close" aria-label="닫기">×</button><div id="dash-body"></div></dialog>
+<dialog id="dash-detail"><button id="dash-close" aria-label="닫기">×</button><div id="detail-progress"></div><div id="detail-tools" hidden></div><div id="dash-body"></div></dialog>
 <dialog id="muse-dialog" class="account-dialog" aria-labelledby="muse-title">
 <div class="muse-top">
 <span class="muse-logo"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#muse-mark" width="100" height="100"/></svg>

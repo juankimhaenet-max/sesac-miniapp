@@ -106,7 +106,7 @@ def generate(rows, misses):
     return accepted
 
 
-def create(cloud, misses, subject="all", count=5):
+def create(cloud, misses, subject="all", count=5, *, selected=None):
     def pages(table, params):
         offset = 0
         while True:
@@ -118,15 +118,23 @@ def create(cloud, misses, subject="all", count=5):
 
     names = {fn.__name__:name for name,fn in FEATURES.items() if subject in ("all", name)}
     filters = [f'and(feature.eq.{fn.__name__},signature.eq.{store.signature(fn)})' for fn in FEATURES.values() if fn.__name__ in names]
-    rows = list(pages('learning_answers',{'initial':'eq.true','or':'('+','.join(filters)+')',
-                     'order':'key.asc','select':'feature,key'}))
-    if not rows:
-        return []
-    reactions = {r['feature'][9:]:r['state'] for r in pages('learning_workspaces',
-        {'feature':'like.reaction_*','order':'feature.asc','select':'feature,state'})}
-    keys = [r['key'] for r in pick(rows,reactions,misses,count)]
-    records = cloud.request('GET','learning_answers',{'key':'in.('+','.join(keys)+')',
-        'initial':'eq.true','select':'feature,key,inputs,answer'})
+    if selected:
+        records = cloud.request("GET", "learning_answers", {
+            "initial": "eq.true", "or": "(" + ",".join(filters) + ")",
+            "key": "in.(" + ",".join(selected) + ")", "select": "feature,key,inputs,answer"})
+        if {r["key"] for r in records} != set(selected):
+            raise ValueError("선택한 학습 기록을 찾지 못했습니다.")
+        records.sort(key=lambda r: selected.index(r["key"]))
+    else:
+        rows = list(pages('learning_answers',{'initial':'eq.true','or':'('+','.join(filters)+')',
+                         'order':'key.asc','select':'feature,key'}))
+        if not rows:
+            return []
+        reactions = {r['feature'][9:]:r['state'] for r in pages('learning_workspaces',
+            {'feature':'like.reaction_*','order':'feature.asc','select':'feature,state'})}
+        keys = [r['key'] for r in pick(rows,reactions,misses,count)]
+        records = cloud.request('GET','learning_answers',{'key':'in.('+','.join(keys)+')',
+            'initial':'eq.true','select':'feature,key,inputs,answer'})
     for r in records:
         r['feature']=names[r['feature']]
     questions = generate(records,misses)

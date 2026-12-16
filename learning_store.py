@@ -94,7 +94,9 @@ def edit_history(feature, order=None, deleted=None):
             cloud.request("DELETE", "learning_answers",
                           {"feature": "eq." + feature.__name__, "signature": "eq." + version,
                            "inputs->>0": "eq." + text})
-            cloud.forget_workspace("reaction_" + identity(feature, (text,))[0])
+            key = identity(feature, (text,))[0]
+            cloud.forget_workspace("reaction_" + key)
+            cloud.forget_workspace("card_" + key)
         order_key = "history_order:" + feature.__name__
         order = cloud.load_workspace(order_key, version)
         if isinstance(order, list):

@@ -554,8 +554,15 @@ def create_app(config=None):
     @protected
     def quiz_start():
         cloud = store.storage.get()
+        data = request.get_json(silent=True)
+        keys = data.get("keys") if isinstance(data, dict) else None
+        if keys is not None and (not isinstance(keys, list) or not 1 <= len(keys) <= 5
+                                 or not all(isinstance(k, str) and re.fullmatch("[0-9a-f]{64}", k) for k in keys)
+                                 or len(set(keys)) != len(keys)):
+            raise ValueError("퀴즈에 사용할 카드를 1~5개 선택해 주세요.")
         try:
-            questions = quiz.create(cloud, cloud.load_workspace("quiz_misses", "v1") or {})
+            misses = cloud.load_workspace("quiz_misses", "v1") or {}
+            questions = quiz.create(cloud, misses, selected=keys) if keys else quiz.create(cloud, misses)
         except CloudStoreError:
             raise
         except Exception:
@@ -619,6 +626,67 @@ def create_app(config=None):
             query["state->>result"] = "eq." + result
         rows = store.storage.get().request("GET", "learning_workspaces", query)
         return jsonify(items=[row["state"] for row in rows[:20]], more=len(rows)>20)
+
+    @app.get("/api/dashboard/library")
+    @protected
+    def dashboard_library():
+        cloud = store.storage.get()
+        offset = int(request.args.get("offset", 0))
+        if offset < 0:
+            raise ValueError("조회 범위를 확인해 주세요.")
+        names = {fn.__name__: name for name, fn in FEATURES.items()}
+        filters = [f"and(feature.eq.{fn.__name__},signature.eq.{store.signature(fn)})"
+                   for fn in FEATURES.values()]
+        rows = cloud.request("GET", "learning_answers", {
+            "initial": "eq.true", "or": "(" + ",".join(filters) + ")",
+            "select": "key,feature,inputs,answer,used", "order": "key.asc",
+            "offset": offset, "limit": 101})
+        cards = [dict(key=r["key"], feature=names[r["feature"]], source=r["inputs"][0],
+                      answer=r["answer"], used=r["used"]) for r in rows[:100]]
+        extras = {}
+        if not offset:
+            # 메모와 표시를 묶어서 읽어 카드별 요청을 피한다.
+            states = {}
+            while True:
+                batch = cloud.request("GET", "learning_workspaces", {
+                    "or": "(feature.like.reaction_*,feature.like.card_*,feature.eq.dashboard_order)",
+                    "select": "feature,state", "order": "feature.asc", "limit": 500, "offset": len(states)})
+                states.update((r["feature"], r["state"]) for r in batch)
+                if len(batch) < 500:
+                    break
+            extras = {"states": states}
+        return jsonify(cards=cards, more=len(rows) > 100, **extras)
+
+    def saved_card(key):
+        if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{64}", key):
+            raise ValueError("학습 카드를 확인해 주세요.")
+        rows = store.storage.get().request("GET", "learning_answers", {
+            "key": "eq." + key, "initial": "eq.true", "select": "feature,inputs,answer"})
+        if not rows:
+            raise ValueError("저장된 학습 기록을 찾지 못했습니다.")
+        return rows[0]
+
+    @app.post("/api/dashboard/card")
+    @protected
+    def card_preferences():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise ValueError("학습 카드를 확인해 주세요.")
+        saved_card(data.get("key"))
+        cloud = store.storage.get()
+        name = "card_" + data["key"]
+        state = cloud.load_workspace(name, "v1") or {}
+        if data.get("view") is True:
+            state["views"] = state.get("views", 0) + 1
+            state["viewed"] = cloud.now()
+        elif type(data.get("pinned")) is bool:
+            state["pinned"] = data["pinned"]
+        elif isinstance(data.get("note"), str) and len(data["note"]) <= 500:
+            state["note"] = data["note"].strip()
+        else:
+            raise ValueError("카드 설정을 확인해 주세요.")
+        cloud.save_workspace(name, "v1", state)
+        return jsonify(state=state)
 
     @app.get("/api/dashboard")
     @protected
@@ -745,7 +813,11 @@ def create_app(config=None):
         if not isinstance(data, dict):
             raise ValueError("학습 메뉴를 확인해 주세요.")
         fn = feature(data.get("feature"))
-        state = store.load_workspace(fn)
+        if data.get("dashboard") is True:
+            row = saved_card(data.get("key"))
+            state = {"source": row["inputs"][0], "answer": row["answer"]}
+        else:
+            state = store.load_workspace(fn)
         index = data.get("index")
         if not state or data.get("key") != store.identity(fn, (state["source"],))[0]:
             return jsonify(error="학습 기록이 변경됐어요. 다시 열어 주세요."), 409

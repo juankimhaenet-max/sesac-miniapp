@@ -361,3 +361,6 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | 눈과 구름 애니메이션 유지 | web/app.css | 모션 줄이기 설정에서도 비, 눈, 구름이 각자 원래 속도로 움직이도록 통일 |
 | 2026-12-16 | 메인 학습 UX와 감성 효과 | web/app.js, web/app.css, web_server.py, test_web.py | 생성 중지, 해설 재생성, 코드 색상, 하단 이동, 답변 도구, 다이어그램 애니메이션과 시간대 조명, 정답 및 입력 효과 |
 | 2026-12-16 | EX와 History 책갈피 개선 | web/index.html, web/app.css, web/app.js, web_server.py, test_web.py | 책갈피 모션, 검색 강조, 예시 접기, 기록 미리보기, 서랍 크기 조절과 단축키 추가 |
+| 2026-12-16 | History Dashboard 전반 개선과 검증 | web/index.html, web/app.css, web/app.js, web_server.py, learning_store.py, quiz.py, test_web.py | 전체 검색·정렬, 카드 모션·복습, 메모와 고정, 상세 해설·다이어그램, 삭제 취소 및 선택 퀴즈 추가 |
+| 2026-12-16 | 카드 고정 아이콘 변경 | web/app.js, web/app.css | 고정 전후를 기울어진 윤곽선 압정과 채워진 압정으로 구분 |
+| 2026-12-16 | 대시보드 정렬 목록 디자인 통일 | web/app.css | 질문창 드롭다운 스타일을 공유하고 정렬 목록은 아래로 펼치도록 조정 |

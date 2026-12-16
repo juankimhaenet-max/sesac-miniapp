@@ -1234,12 +1234,13 @@ function toggleDashboard(open){
   $('app').classList.toggle('dashboard-open',open);
   $('dashboard-open').setAttribute('aria-pressed',String(open));
   if(!open && dashEditing)setDashEdit(false);
+  if(!open)showChoices(false);
   if(open){
     setResources(false);
     const splash=window.instepSplash.create();
     splash.id='dashboard-splash';
     $('dashboard').append(splash);
-    loadDashboard(0);
+    loadDashboard(dashboardPage);
   }else{
     resizeQuestion();
   }
@@ -1253,48 +1254,246 @@ const reactions = {
 
 let dashEditing=false,dashSaving=false;
 const dashGrid=$('dash-grid');
+const library=new Map(),selectedCards=new Set();
+let filteredCards=[],lastSelected=null,quickReview=false,libraryOrder=[],pendingDelete=null;
+const dashSearch=$('dash-search'),dashSort=$('dash-sort');
+const motionOK=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
+function animateDash(el,frames,duration=220,delay=0){
+  if(motionOK())return el.animate(frames,{duration,delay,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'});
+}
+function dashAction(label,action,cls=''){
+  const btn=element('button',cls,label);
+  btn.type='button';btn.onclick=action;
+  return btn;
+}
+function cardUpdate(item,changes){
+  const task=(item.saving||Promise.resolve()).then(async()=>{
+    const {state}=await api('/api/dashboard/card',{key:item.key,...changes});
+    Object.assign(item,state);
+    return true;
+  }).catch(error=>{toast(error.message);return false;});
+  item.saving=task;
+  return task;
+}
 function updateDashDelete(){
-  const count=dashGrid.querySelectorAll('.dash-check:checked').length;
+  const count=selectedCards.size;
+  $('dash-edit').disabled=dashSaving;
   $('dash-delete').disabled=!count||dashSaving;
-  $('dash-delete').textContent=count?'선택 삭제 ('+count+')':'선택 삭제';
+  $('dash-delete').textContent=count?'삭제 ('+count+')':'선택 삭제';
+  $('dash-quiz').disabled=!count||count>5||dashSaving;
+  $('dash-quiz').textContent=count>5?'최대 5장':'선택 퀴즈';
+  $('dash-save').disabled=dashSaving;
 }
 function setDashEdit(active){
   dashEditing=active;
   dashGrid.classList.toggle('editing',active);
   $('dash-edit').setAttribute('aria-pressed',String(active));
-  $('dash-delete').hidden=!active;
-  $('dash-save').hidden=!active;
+  for(const id of ['dash-delete','dash-save','dash-quiz'])$(id).hidden=!active;
+  if(!active){selectedCards.clear();lastSelected=null;}
   for(const tile of dashGrid.querySelectorAll('.dash-tile')){
-    tile.querySelector('.dash-check').checked=false;
+    tile.querySelector('.dash-check').checked=selectedCards.has(tile.record.key);
     tile.querySelector('.dash-card').setAttribute('aria-disabled',String(active));
   }
   updateDashDelete();
 }
+function finishEdit(){
+  setDashEdit(false);
+  const btn=$('dash-edit'),icon=btn.firstElementChild;
+  if(icon){icon.style.display='none';}
+  btn.dataset.saved='✓';
+  setTimeout(()=>{delete btn.dataset.saved;if(icon)icon.style.display='';},950);
+}
 $('dash-edit').onclick=()=>{
-  if(!dashEditing)setDashEdit(true);
+  if(dashSaving)return;
+  if(dashEditing){$('dash-save').click();return;}
+  if(quickReview)$('dash-review').click();
+  setDashEdit(true);
 };
 $('dash-save').onclick=async()=>{
   if(!dashEditing||dashSaving)return;
   await finishDashboardDrag();
-  setDashEdit(false);
+  finishEdit();
 };
-$('dash-delete').onclick=async()=>{
-  const selected=[...dashGrid.querySelectorAll('.dash-check:checked')];
-  if(!selected.length||dashSaving||!confirm('선택한 '+selected.length+'개의 학습 기록과 이어진 대화를 함께 삭제할까요?'))return;
-  dashSaving=true;
+$('dash-quiz').onclick=()=>{
+  if(busy||!selectedCards.size||selectedCards.size>5)return;
+  const keys=[...selectedCards];
+  openQuizView('quiz-open');
+  startQuiz(false,keys);
+};
+function selectCard(tile,extend){
+  const key=tile.record.key,checked=tile.querySelector('input').checked;
+  const from=filteredCards.findIndex(x=>x.key===lastSelected),to=filteredCards.indexOf(tile.record);
+  const range=extend&&from>=0?filteredCards.slice(Math.min(from,to),Math.max(from,to)+1):[tile.record];
+  for(const item of range)checked?selectedCards.add(item.key):selectedCards.delete(item.key);
+  for(const t of dashGrid.querySelectorAll('.dash-tile'))t.querySelector('input').checked=selectedCards.has(t.record.key);
+  lastSelected=key;
   updateDashDelete();
-  try{
-    for(const feature of Object.keys(topics)){
-      const items=selected.map(c=>c.closest('.dash-tile').record).filter(r=>r.feature===feature).map(r=>r.source);
-      if(!items.length)continue;
-      const data=await api('/api/history',{feature,action:'delete',items});
-      if(current===feature){
-        workspace=data.workspace;history=data.history;selectedHistory.clear();render();renderResources();
+}
+$('dash-delete').onclick=async()=>{
+  if(!selectedCards.size||dashSaving||pendingDelete)return;
+  const items=[...selectedCards].map(k=>library.get(k)).filter(Boolean);
+  if(!confirm('선택한 '+items.length+'개의 기록과 이어진 대화를 삭제할까요?'))return;
+  dashSaving=true;
+  const bar=element('div','dash-undo');
+  bar.setAttribute('role','status');
+  const pending={items};
+  pendingDelete=pending;
+  setDashEdit(false);
+  const motions=[...dashGrid.querySelectorAll('.dash-tile')].filter(t=>items.includes(t.record))
+    .map(t=>animateDash(t,[{opacity:1},{opacity:0,scale:'.85'}],160)?.finished);
+  await Promise.allSettled(motions);
+  renderLibrary(dashboardPage);
+  bar.append(element('span','',items.length+'개 기록 삭제 예정'),dashAction('실행 취소',()=>{
+    clearTimeout(pending.timer);pendingDelete=null;bar.remove();dashSaving=false;updateDashDelete();
+    renderLibrary(dashboardPage);toast('삭제를 취소했어요.');
+  }));
+  document.body.append(bar);
+  pending.timer=setTimeout(async()=>{
+    bar.remove();
+    try{
+      for(const feature of Object.keys(topics)){
+        const group=items.filter(r=>r.feature===feature);
+        if(!group.length)continue;
+        const data=await api('/api/history',{feature,action:'delete',items:group.map(r=>r.source)});
+        group.forEach(r=>library.delete(r.key));
+        if(current===feature&&!busy&&!featureLoading){
+          workspace=data.workspace;history=data.history;render();renderResources();
+        }
       }
+      toast('기록을 삭제했어요.');
+    }catch(error){toast(error.message);}
+    finally{
+      pendingDelete=null;dashSaving=false;updateDashDelete();
+      if(!$('dashboard').hidden)loadDashboard(dashboardPage);
     }
-    toast('선택한 기록을 삭제했어요.');
-  }catch(error){toast(error.message);}
-  finally{dashSaving=false;await loadDashboard(dashboardPage);}
+  },5000);
+};
+function updateCounts(items){
+  for(const tab of document.querySelectorAll('[data-topic]')){
+    const count=items.filter(x=>tab.dataset.topic==='all'||tab.dataset.topic===x.feature).length;
+    let badge=tab.querySelector('small');
+    if(!badge){badge=element('small');tab.append(badge);}
+    if(badge.textContent!==String(count)){
+      badge.textContent=count;animateDash(badge,[{opacity:0,translate:'0 5px'},{opacity:1,translate:'none'}]);
+    }
+    tab.setAttribute('aria-pressed',String(topic===tab.dataset.topic));
+  }
+  for(const option of choices.children){
+    option.dataset.count=items.filter(x=>(topic==='all'||x.feature===topic)&&(!option.value||option.value===x.reaction)).length;
+  }
+  positionTopic();
+}
+function positionTopic(){
+  const tab=$('dash-tabs').querySelector('[aria-pressed=true]');
+  if(!tab)return;
+  const parent=$('dash-tabs');
+  parent.style.setProperty('--tab-left',tab.offsetLeft+'px');
+  parent.style.setProperty('--tab-width',tab.offsetWidth+'px');
+}
+new ResizeObserver(positionTopic).observe($('dash-tabs'));
+function renderLibrary(page){
+  const query=dashSearch.value.trim().toLowerCase();
+  const items=[...library.values()].filter(r=>!pendingDelete?.items.some(x=>x.key===r.key)&&
+    (!query||[r.source,r.answer,r.note].some(v=>v?.toLowerCase().includes(query))));
+  updateCounts(items);
+  const order=new Map(libraryOrder.map((k,i)=>[k,i]));
+  const sort=dashSort.value;
+  filteredCards=items.filter(r=>(topic==='all'||topic===r.feature)&&(!reactionFilter.value||reactionFilter.value===r.reaction));
+  filteredCards.sort((a,b)=>{
+    const pin=Number(!!b.pinned)-Number(!!a.pinned);
+    const date=(b.used||'').localeCompare(a.used||'');
+    if(pin)return pin;
+    if(sort==='views')return (b.views||0)-(a.views||0)||date;
+    if(sort==='old')return -date;
+    if(sort==='recent')return date;
+    return (order.get(a.key)??-1)-(order.get(b.key)??-1)||date;
+  });
+  const pages=Math.max(1,Math.ceil(filteredCards.length/20));
+  const oldPage=dashboardPage,oldRects=new Map([...dashGrid.querySelectorAll('.dash-tile')].map(t=>[t.record.key,t.getBoundingClientRect()]));
+  dashboardPage=Math.max(0,Math.min(page,pages-1));
+  $('dash-number').textContent=[dashboardPage+1,pages].map(n=>String(n).padStart(2,'0')).join(' / ');
+  $('dash-prev').disabled=!dashboardPage;
+  $('dash-next').disabled=dashboardPage===pages-1;
+  const pageItems=filteredCards.slice(dashboardPage*20,dashboardPage*20+20);
+  if(motionOK()&&page===oldPage&&document.activeElement!==dashSearch){
+    for(const tile of dashGrid.querySelectorAll('.dash-tile')){
+      if(pageItems.includes(tile.record)||pendingDelete)continue;
+      const rect=tile.getBoundingClientRect();
+      const ghost=tile.querySelector('.dash-card').cloneNode(true);
+      ghost.classList.replace('dash-card','dash-exit');
+      ghost.inert=true;
+      Object.assign(ghost.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',pointerEvents:'none',zIndex:4});
+      document.body.append(ghost);
+      animateDash(ghost,[{opacity:.9},{opacity:0,scale:'.78'}],140).onfinish=()=>ghost.remove();
+    }
+  }
+  const latest=items.reduce((last,r)=>r.viewed&&(!last||r.viewed>last.viewed)?r:last,null);
+  dashGrid.replaceChildren(...pageItems.map(item=>dashboardCard(item,item===latest)));
+  if(oldPage!==dashboardPage||document.activeElement===dashSearch)dashGrid.scrollTop=0;
+  if(!pageItems.length){
+    const empty=element('div','dash-status dash-empty');
+    const cat=element('img');cat.src='/assets/instep-symbol.svg';cat.alt='';
+    empty.append(cat,element('p','',library.size?'조건에 맞는 학습 기록이 없어요.':'첫 질문으로 학습을 시작해 보세요.'),
+      dashAction(library.size?'필터 초기화':'학습 시작',()=>{
+        if(!library.size){toggleDashboard(false);$('question').focus();return;}
+        topic='all';dashSearch.value='';choices.firstElementChild.click();
+      }));
+    dashGrid.append(empty);
+  }
+  setDashEdit(dashEditing);
+  [...dashGrid.querySelectorAll('.dash-tile')].forEach((tile,i)=>{
+    const old=oldRects.get(tile.record.key),box=tile.getBoundingClientRect();
+    const x=old?old.left-box.left:Math.sign(dashboardPage-oldPage)*35;
+    const y=old?old.top-box.top:6;
+    if(!old||x||y)animateDash(tile,[{opacity:old?1:0,translate:x+'px '+y+'px'},{opacity:1,translate:'none'}],240,old?0:i*15);
+  });
+  dashFades();
+}
+function dashFades(){
+  dashGrid.classList.toggle('top-fade',dashGrid.scrollTop>5);
+  dashGrid.classList.toggle('bottom-fade',dashGrid.scrollHeight-dashGrid.clientHeight-dashGrid.scrollTop>5);
+}
+dashGrid.addEventListener('scroll',dashFades);
+new ResizeObserver(dashFades).observe(dashGrid);
+dashGrid.onpointermove=e=>{
+  if(!motionOK()||e.pointerType==='touch'||dashEditing)return;
+  const rect=dashGrid.getBoundingClientRect();
+  dashGrid.style.setProperty('--light-x',e.clientX-rect.left+'px');
+  dashGrid.style.setProperty('--light-y',e.clientY-rect.top+'px');
+  const tile=e.target.closest('.dash-tile');
+  if(!tile)return;
+  const box=tile.getBoundingClientRect();
+  const x=(e.clientX-box.left)/box.width,y=(e.clientY-box.top)/box.height;
+  tile.style.setProperty('--rx',(0.5-y)*3+'deg');
+  tile.style.setProperty('--ry',(x-0.5)*3+'deg');
+  tile.style.setProperty('--shine-x',x*100+'%');
+  tile.style.setProperty('--shine-y',y*100+'%');
+};
+$('dash-find').onclick=()=>{
+  dashSearch.hidden=!dashSearch.hidden;
+  if(!dashSearch.hidden)dashSearch.focus();
+  else{dashSearch.value='';renderLibrary(0);}
+};
+dashSearch.oninput=()=>renderLibrary(0);
+dashSearch.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();$('dash-find').click();}};
+dashSort.onchange=()=>renderLibrary(0);
+$('dash-review').onclick=()=>{
+  quickReview=!quickReview;
+  $('dash-review').setAttribute('aria-pressed',String(quickReview));
+  $('dash-review').textContent=quickReview?'복습 종료':'빠른 복습';
+  renderLibrary(dashboardPage);
+};
+dashGrid.onkeydown=e=>{
+  const tile=e.target.closest('.dash-tile');
+  if(!tile||!e.target.matches('.dash-card'))return;
+  const cols=getComputedStyle(dashGrid).gridTemplateColumns.split(' ').length;
+  const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols}[e.key];
+  if(!delta)return;
+  e.preventDefault();
+  const i=filteredCards.indexOf(tile.record)+delta;
+  if(i<0||i>=filteredCards.length)return;
+  if(Math.floor(i/20)!==dashboardPage)renderLibrary(Math.floor(i/20));
+  dashGrid.children[i%20].querySelector('.dash-card').focus();
 };
 function enableCardDrag(grid,selector,enabled,save){
   let drag=null;
@@ -1302,16 +1501,31 @@ function enableCardDrag(grid,selector,enabled,save){
     const tile=event.target.closest(selector);
     if(drag||!enabled()||!tile||event.button!==0||event.target.closest('input'))return;
     grid.setPointerCapture(event.pointerId);
-    drag={tile,x:event.clientX,y:event.clientY,pointer:event.pointerId,original:[...grid.children]};
+    drag={tile,extend:event.shiftKey,x:event.clientX,y:event.clientY,pointer:event.pointerId,original:[...grid.children]};
   });
   grid.addEventListener('pointermove',event=>{
     if(!drag||drag.pointer!==event.pointerId)return;
     const {tile,x,y}=drag;
     if(!drag.moved&&Math.hypot(event.clientX-x,event.clientY-y)<(event.pointerType==='touch'?16:11))return;
+    if(grid===dashGrid&&dashSort.value!=='custom'){
+      if(!drag.warned)toast('순서를 바꾸려면 사용자 지정순을 선택하세요.');
+      drag.warned=true;
+      return;
+    }
+    if(!drag.moved&&grid===dashGrid){
+      const box=tile.getBoundingClientRect();
+      drag.ghost=tile.querySelector('.dash-card').cloneNode(true);
+      drag.ghost.classList.add('dash-ghost');
+      Object.assign(drag.ghost.style,{width:box.width+'px',height:box.height+'px',left:box.left+'px',top:box.top+'px'});
+      drag.ghost.inert=true;
+      document.body.append(drag.ghost);
+    }
+    if(drag.ghost)drag.ghost.style.translate=(event.clientX-x)+'px '+(event.clientY-y)+'px';
     drag.moved=true;
     tile.classList.add('moving');
     const target=document.elementFromPoint(event.clientX,event.clientY)?.closest(selector);
     if(!target||tile===target||target.parentElement!==grid)return;
+    if(grid===dashGrid&&!!target.record.pinned!==!!tile.record.pinned)return;
     // Ignore passing cards and require a deliberate move past the shared edge.
     if(target.getAnimations().some(a=>a.id==='card-shift'&&a.playState==='running'))return;
     const bounds=target.getBoundingClientRect();
@@ -1332,6 +1546,7 @@ function enableCardDrag(grid,selector,enabled,save){
   });
   function cancelDrag(){
     if(!drag)return;
+    drag.ghost?.remove();
     drag.tile.classList.remove('moving');
     grid.replaceChildren(...drag.original);
     if(grid.hasPointerCapture(drag.pointer))grid.releasePointerCapture(drag.pointer);
@@ -1345,7 +1560,7 @@ function enableCardDrag(grid,selector,enabled,save){
       if(!dashEditing||$('dashboard').hidden)return;
       event.preventDefault();
       await finishDrag(false);
-      setDashEdit(false);
+      finishEdit();
       $('dash-edit').focus();
     }else{
       if(!historyEditing||!$('dashboard').hidden||!$('app').classList.contains('resources-open')||
@@ -1361,12 +1576,13 @@ function enableCardDrag(grid,selector,enabled,save){
   grid.addEventListener('pointerup',()=>finishDrag(true));
   async function finishDrag(toggleSelection){
     if(!drag)return;
-    const {tile,moved,original,pointer}=drag;
+    drag.ghost?.remove();
+    const {tile,moved,original,pointer,extend,warned}=drag;
     drag=null;
     if(grid.hasPointerCapture(pointer))grid.releasePointerCapture(pointer);
     tile.classList.remove('moving');
     if(!moved){
-      if(toggleSelection)tile.querySelector('input').click();
+      if(toggleSelection&&!warned){tile.extend=extend;tile.querySelector('input').click();tile.extend=false;}
       return;
     }
     const cards=[...grid.children];
@@ -1378,54 +1594,201 @@ function enableCardDrag(grid,selector,enabled,save){
 const finishDashboardDrag=enableCardDrag(dashGrid,'.dash-tile',()=>dashEditing&&!dashSaving,async cards=>{
   dashSaving=true;
   updateDashDelete();
-  try{await api('/api/dashboard/order',{items:cards.map(c=>c.record.key)});toast('기록 순서를 저장했어요.');}
+  try{
+    const items=cards.map(c=>c.record.key);
+    await api('/api/dashboard/order',{items});
+    const remaining=new Set(items),sorted=[...library.values()].sort((a,b)=>(b.used||'').localeCompare(a.used||''));
+    const known=new Set(libraryOrder);
+    const order=sorted.map(x=>x.key).filter(k=>!known.has(k)).concat(libraryOrder);
+    let i=0;
+    libraryOrder=order.map(k=>remaining.has(k)?items[i++]:k);
+    dashSort.value='custom';
+    renderLibrary(dashboardPage);toast('기록 순서를 저장했어요.');
+  }
   catch(error){toast(error.message);await loadDashboard(dashboardPage);}
   finally{dashSaving=false;updateDashDelete();}
 });
 
-function dashboardCard({source,answer,feature,key,reaction=''}){
+let detailItem=null,detailOrigin=null,closingDetail=false;
+const detail=$('dash-detail');
+function dashboardCard(item,recent){
+  const {source,answer,feature,key,reaction=''}=item;
   const sections=answer.split(/^###\s+[^\n]+\n/m);
   const summary=(sections[1]||answer).replace(/```[\s\S]*?```/g,'').replace(/[*#`]/g,'').trim();
   const example=sections.slice(3).join('\n')||answer;
   const code=example.match(/```[^\n]*\n([\s\S]*?)```/)?.[1]||example.match(/`([^`\n]+)`/)?.[1];
-  const firstLine=source.trim().split('\n')[0];
-  const keyword=sections[1]?.match(/`([^`\n]{2,32})`/)?.[1];
-  const title=feature==='command'||firstLine.length<20 ? firstLine : keyword||firstLine;
-  const card=element('button','dash-card');
-  card.append(element('span','dash-subject',topics[feature]),element('strong','',title),
-    element('span','dash-summary',summary));
-  if(code)card.append(element('code','',code.trim().split('\n').slice(0,2).join('\n')));
-  card.onclick=()=>{
-    if(dashEditing)return;
-    const body=$('dash-body');
-    body.replaceChildren(element('pre','',source));
-    markdown(body,answer);
-    const dialog=$('dash-detail');
-    const from=card.getBoundingClientRect();
-    dialog.showModal();
-    dialog.scrollTop=0;
-    const to=dialog.getBoundingClientRect();
-    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
-      const x=from.left+from.width/2-to.left-to.width/2;
-      const y=from.top+from.height/2-to.top-to.height/2;
-      dialog.animate([
-        {transform:'translate('+x+'px,'+y+'px) scale('+from.width/to.width+','+from.height/to.height+')',opacity:.35},
-        {transform:'none',opacity:1}
-      ],{duration:300,easing:'cubic-bezier(.2,.8,.2,1)'});
-    }
-  };
+  const line=source.trim().split('\n')[0];
+  const title=feature==='command'||line.length<20?line:sections[1]?.match(/`([^`\n]{2,32})`/)?.[1]||line;
   const tile=element('div','dash-tile');
-  tile.append(card);
-  tile.record={key,source,feature};
+  tile.record=item;
+  tile.classList.toggle('recent',recent);
+  const card=element('button','dash-card');
+  const subject=element('span','dash-subject',topics[feature]);
+  subject.prepend(element('b','',{python:'</>',task:'⑂',command:'>_'}[feature]));
+  if(item.note)subject.append(element('i','','✎'));
+  const heading=element('strong','',title);
+  const desc=element('span','dash-summary',summary);
+  const query=dashSearch.value.trim().toLowerCase();
+  if(query){
+    highlightMatch(heading,query);
+    const match=[source,summary,item.note,answer].find(v=>v?.toLowerCase().includes(query));
+    if(match){
+      const offset=Math.max(0,match.toLowerCase().indexOf(query)-12);
+      desc.textContent=(offset?'…':'')+match.slice(offset,offset+155);
+      highlightMatch(desc,query);
+    }
+  }
+  card.append(subject,heading,desc);
+  if(code){
+    const preview=element('code');
+    highlightCode(preview,code.trim().split('\n').slice(0,2).join('\n'),feature==='python'?'python':'bash');
+    card.append(preview);
+  }
+  if(item.used)card.append(element('time','dash-date',new Date(item.used).toLocaleDateString('ko-KR')));
+  const pin=dashAction('',async()=>{
+    pin.disabled=true;
+    if(await cardUpdate(item,{pinned:!item.pinned})){
+      toast(item.pinned?'첫 페이지에 고정했어요.':'고정을 해제했어요.');
+      renderLibrary(item.pinned?0:dashboardPage);
+    }
+    pin.disabled=false;
+  },'dash-pin');
+  pin.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10v2l-1.5 1v5l3 3v1H5.5v-1l3-3V6L7 5Z"/><path d="M12 15v6"/></svg>';
+  pin.setAttribute('aria-label',item.pinned?'고정 해제':'첫 페이지에 고정');
+  pin.setAttribute('aria-pressed',String(!!item.pinned));
+  if(quickReview)card.classList.add('covered');
+  card.onclick=e=>{
+    if(dashEditing){if(e.detail===0)check.click();return;}
+    if(card.classList.contains('covered')){card.classList.remove('covered');return;}
+    showDetail(item,card);
+  };
   const check=element('input','dash-check');
   check.type='checkbox';
-  check.setAttribute('aria-label',title+' 삭제 선택');
-  check.onchange=updateDashDelete;
-  tile.append(check);
+  check.setAttribute('aria-label',title+' 선택');
+  check.onclick=e=>selectCard(tile,e.shiftKey||tile.extend);
+  tile.append(card,pin,check);
   attachReaction(tile,card,key,reaction,title,false);
   return tile;
 }
-
+function detailTransform(card){
+  const from=card.getBoundingClientRect(),to=detail.getBoundingClientRect();
+  return {transform:'translate('+(from.left+from.width/2-to.left-to.width/2)+'px,'+(from.top+from.height/2-to.top-to.height/2)+'px) scale('+from.width/to.width+','+from.height/to.height+')',opacity:.25};
+}
+function moveDetail(step){
+  const target=filteredCards[filteredCards.indexOf(detailItem)+step];
+  if(target)showDetail(target);
+}
+function showDetail(item,origin){
+  if(closingDetail)return;
+  const index=filteredCards.indexOf(item);
+  if(index>=0&&Math.floor(index/20)!==dashboardPage)renderLibrary(Math.floor(index/20));
+  const tile=[...dashGrid.children].find(t=>t.record===item);
+  detailOrigin=origin||tile?.querySelector('.dash-card');
+  detailItem=item;
+  dashGrid.querySelector('.recent')?.classList.remove('recent');
+  tile?.classList.add('recent');
+  item.viewed=new Date().toISOString();
+  cardUpdate(item,{view:true});
+  const body=$('dash-body'),tools=$('detail-tools');
+  tools.hidden=false;
+  const prev=dashAction('‹',()=>moveDetail(-1)),next=dashAction('›',()=>moveDetail(1));
+  prev.disabled=index<=0;next.disabled=index<0||index===filteredCards.length-1;
+  prev.setAttribute('aria-label','이전 기록');next.setAttribute('aria-label','다음 기록');
+  const badge=element('div','detail-badge');
+  attachReaction(badge,prev,item.key,item.reaction||'',item.source.slice(0,30),false);
+  const follow=dashAction('이어서 질문 ↗',async()=>{
+    if(busy||featureLoading){toast('현재 요청이 끝나면 다시 시도해 주세요.');return;}
+    detail.close();
+    toggleDashboard(false);
+    if(current!==item.feature)await selectFeature(item.feature);
+    if(current!==item.feature||busy||featureLoading)return;
+    const draft=$('question').value;
+    if(workspace?.key!==item.key){
+      setQuestion(item.source);await ask(false);
+      if(current!==item.feature)return;
+      setQuestion(draft);
+    }
+    if(workspace?.key!==item.key)return;
+    if(current==='python')$('mode').value='follow';
+    else if(!draft)setQuestion(item.source+'\n');
+    $('question').focus();resizeQuestion();
+  });
+  const chart=element('section','answer-diagram');chart.hidden=true;
+  const diagram=dashAction('다이어그램',async()=>{
+    if(!chart.childElementCount){
+      diagram.disabled=true;diagram.textContent='생성 중…';
+      try{drawDiagram(chart,await api('/api/diagram',{dashboard:true,key:item.key,feature:item.feature,index:0}));}
+      catch(error){toast(error.message);return;}
+      finally{diagram.disabled=false;diagram.textContent='다이어그램';}
+    }
+    chart.hidden=!chart.hidden;diagram.setAttribute('aria-pressed',String(!chart.hidden));
+    if(!chart.hidden)detail.scrollTop=0;
+  });
+  tools.replaceChildren(prev,next,badge,diagram,follow);
+  body.replaceChildren(element('pre','',item.source),chart);
+  markdown(body,item.answer);
+  for(const code of body.querySelectorAll('pre code')){
+    const btn=dashAction('복사',async()=>{
+      try{await navigator.clipboard.writeText(code.textContent);toast('코드를 복사했어요.');}
+      catch{toast('클립보드 권한을 확인해 주세요.');}
+    },'code-copy');
+    code.parentElement.append(btn);
+  }
+  const note=element('textarea');note.value=item.note||'';note.maxLength=500;note.placeholder='나만의 메모를 남겨 보세요.';
+  note.setAttribute('aria-label','개인 메모');
+  const save=dashAction('메모 저장',async()=>{
+    save.disabled=true;
+    if(await cardUpdate(item,{note:note.value}))toast('메모를 저장했어요.');
+    save.disabled=false;
+  });
+  const notes=element('div','detail-notes');notes.append(note,save);body.append(notes);
+  const terms=r=>new Set((r.source+' '+r.answer.slice(0,160)).toLowerCase().match(/[a-z_가-힣]{2,}/g)||[]);
+  const words=terms(item);
+  const similar=[...library.values()].filter(x=>x!==item&&x.feature===item.feature)
+    .map(x=>[x,[...terms(x)].filter(w=>words.has(w)).length]).filter(x=>x[1])
+    .sort((a,b)=>b[1]-a[1]).slice(0,3);
+  if(similar.length){
+    const related=element('div','detail-related');related.append(element('strong','','관련 기록'));
+    for(const [other] of similar)related.append(dashAction(other.source.slice(0,42),()=>showDetail(other)));
+    body.append(related);
+  }
+  if(!detail.open){
+    detail.showModal();
+    if(detailOrigin)animateDash(detail,[detailTransform(detailOrigin),{transform:'none',opacity:1}],300);
+  }else animateDash(body,[{opacity:.25,translate:'8px 0'},{opacity:1,translate:'none'}]);
+  detail.scrollTop=0;readProgress();
+}
+function readProgress(){
+  const length=detail.scrollHeight-detail.clientHeight;
+  $('detail-progress').style.scale=(detailItem&&length>1?detail.scrollTop/length:0)+' 1';
+}
+detail.addEventListener('scroll',readProgress);
+detail.addEventListener('keydown',e=>{
+  if(!detailItem||e.target.matches('textarea,input'))return;
+  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();moveDetail(e.key==='ArrowLeft'?-1:1);}
+});
+async function closeDetail(){
+  if(closingDetail)return;
+  closingDetail=true;
+  if(detailItem&&detailOrigin?.isConnected){
+    const motion=animateDash(detail,[{transform:'none',opacity:1},detailTransform(detailOrigin)],210);
+    await motion?.finished.catch(()=>{});
+  }
+  detail.close();
+}
+detail.oncancel=e=>{e.preventDefault();closeDetail();};
+detail.onclose=()=>{
+  closingDetail=false;
+  $('detail-tools').hidden=true;
+  $('detail-tools').replaceChildren();
+  $('detail-progress').style.scale='0 1';
+  if(detailItem&&!$('dashboard').hidden){
+    const key=detailItem.key,scroll=dashGrid.scrollTop;
+    renderLibrary(dashboardPage);dashGrid.scrollTop=scroll;
+    [...dashGrid.children].find(t=>t.record?.key===key)?.querySelector('.dash-card').focus({preventScroll:true});
+  }
+  detailItem=null;
+};
 document.addEventListener('pointerdown',event=>{
   for(const picker of document.querySelectorAll('.reaction-picker:not([hidden])')){
     const toggle=picker.previousElementSibling;
@@ -1446,6 +1809,8 @@ function attachReaction(tile,card,key,reaction,title,isQuestion){
   picker.hidden=true;
   function refresh(){
     const selected=reactions[reaction];
+    toggle.dataset.reaction=reaction;
+    tile.classList.toggle('starred',reaction==='important');
     paintReaction(toggle,reaction,selected ? selected[0] : '☺');
     toggle.title=selected ? selected[1]+' · 감정표현 변경' : '감정표현 추가';
     toggle.setAttribute('aria-label',title+' '+toggle.title);
@@ -1473,8 +1838,12 @@ function attachReaction(tile,card,key,reaction,title,isQuestion){
         document.querySelectorAll('.reaction-toggle').forEach(other=>{
           if(other.recordKey===key)other.syncReaction(reaction);
         });
-        if(!$('dashboard').hidden && reactionFilter.value && reaction!==reactionFilter.value){
-          loadDashboard(dashboardPage);
+        if(library.has(key)){
+          library.get(key).reaction=reaction;
+          if(!$('dashboard').hidden&&!detail.open){
+            if(reactionFilter.value&&reaction!==reactionFilter.value)renderLibrary(dashboardPage);
+            else updateCounts([...library.values()]);
+          }
         }
       }catch(error){
         toast(error.message);
@@ -1505,36 +1874,30 @@ function attachReaction(tile,card,key,reaction,title,isQuestion){
 
 async function loadDashboard(page){
   const id=++dashboardRequest;
-  const grid=$('dash-grid');
-  const status=element('p','dash-status','학습 기록을 불러오는 중…');
-  if($('dashboard-splash'))grid.replaceChildren(status);
-  else showSkeleton(grid,'학습 기록을 불러오는 중…',5);
-  grid.scrollTop=0;
+  showSkeleton(dashGrid,'학습 기록을 불러오는 중…',20);
   $('dash-prev').disabled=$('dash-next').disabled=true;
-  $('dash-number').textContent=String(page+1);
-  for(const tab of document.querySelectorAll('[data-topic]')){
-    tab.setAttribute('aria-pressed',String(tab.dataset.topic===topic));
-  }
   try{
-    const data=await api('/api/dashboard?feature='+topic+'&page='+page+(reactionFilter.value?'&reaction='+reactionFilter.value:''));
-    if(id!==dashboardRequest)return;
-    if(page>0 && !data.cards.length)return loadDashboard(page-1);
-    dashboardPage=page;
-    $('dash-prev').disabled=page===0;
-    $('dash-next').disabled=!data.more;
-    if(data.cards.length)grid.replaceChildren(...data.cards.map(dashboardCard));
-    else{
-      status.textContent=reactionFilter.value?'이 이모지로 표시한 기록이 없어요.':'아직 저장된 학습 기록이 없어요.';
-      grid.replaceChildren(status);
+    let offset=0,states={},rows=[];
+    while(true){
+      const data=await api('/api/dashboard/library?offset='+offset);
+      if(id!==dashboardRequest)return;
+      if(!offset)states=data.states||{};
+      rows.push(...data.cards);
+      if(!data.more||!data.cards.length)break;
+      offset+=data.cards.length;
     }
-    setDashEdit(dashEditing);
+    library.clear();
+    libraryOrder=states.dashboard_order||[];
+    for(const item of rows){
+      Object.assign(item,states['card_'+item.key],{reaction:states['reaction_'+item.key]||item.reaction||''});
+      library.set(item.key,item);
+    }
+    renderLibrary(page);
   }catch(error){
     if(id!==dashboardRequest)return;
-    grid.replaceChildren(status);
-    status.textContent='학습 기록을 불러오지 못했어요. ';
-    const retry=element('button','','다시 시도');
-    retry.onclick=()=>loadDashboard(page);
-    status.append(retry);
+    const status=element('p','dash-status','학습 기록을 불러오지 못했어요. ');
+    status.append(dashAction('다시 시도',()=>loadDashboard(page)));
+    dashGrid.replaceChildren(status);
   }finally{
     const splash=$('dashboard-splash');
     if(id===dashboardRequest && splash && !splash.classList.contains('leaving')){
@@ -1556,6 +1919,7 @@ for(const [value,[emoji,label]] of Object.entries({'':['전체','전체'],...rea
   const option=element('button','');
   paintReaction(option,value,emoji);
   option.value=value;
+  option.dataset.value=value;
   option.title=label;
   option.setAttribute('aria-label',label);
   option.setAttribute('aria-pressed',String(!value));
@@ -1567,7 +1931,7 @@ for(const [value,[emoji,label]] of Object.entries({'':['전체','전체'],...rea
     for(const item of choices.children)item.setAttribute('aria-pressed',String(item===option));
     showChoices(false);
     reactionFilter.focus();
-    loadDashboard(0);
+    renderLibrary(0);
   };
   choices.append(option);
 }
@@ -1583,11 +1947,11 @@ document.addEventListener('keydown',event=>{
 choices.parentElement.addEventListener('focusout',event=>{
   if(!choices.contains(event.relatedTarget)&&event.relatedTarget!==reactionFilter)showChoices(false);
 });
-$('dash-close').onclick=()=>$('dash-detail').close();
-$('dash-prev').onclick=()=>loadDashboard(dashboardPage-1);
-$('dash-next').onclick=()=>loadDashboard(dashboardPage+1);
+$('dash-close').onclick=closeDetail;
+$('dash-prev').onclick=()=>renderLibrary(dashboardPage-1);
+$('dash-next').onclick=()=>renderLibrary(dashboardPage+1);
 for(const tab of document.querySelectorAll('[data-topic]')){
-  tab.onclick=()=>{topic=tab.dataset.topic;loadDashboard(0);};
+  tab.onclick=()=>{topic=tab.dataset.topic;renderLibrary(0);};
 }
 for(const menu of document.querySelectorAll('[data-feature]')){
   menu.addEventListener('click',()=>toggleDashboard(false));
@@ -1691,13 +2055,13 @@ function loadQuizLog(result='all'){
     loadPage(0);
   }
 }
-async function startQuiz(scheduled=false){
+async function startQuiz(scheduled=false,keys=null){
   const run=++quizRun;
   quizPanel.replaceChildren(window.instepSplash.create('학습 기록을 바탕으로 문제를 만들고 검토하고 있어요.'));
   let round;
-  try{round=scheduled?await api('/api/quiz/scheduled'):await api('/api/quiz/start',{});}
+  try{round=scheduled?await api('/api/quiz/scheduled'):await api('/api/quiz/start',keys?{keys}:{});}
   catch(error){
-    if(run===quizRun)quizPanel.replaceChildren(element('p','',error.message),quizButton('다시 시도',()=>startQuiz(scheduled),'quiz-primary'),quizButton('뒤로',quizIntro));
+    if(run===quizRun)quizPanel.replaceChildren(element('p','',error.message),quizButton('다시 시도',()=>startQuiz(scheduled,keys),'quiz-primary'),quizButton('뒤로',quizIntro));
     return;
   }
   if(run!==quizRun)return;
