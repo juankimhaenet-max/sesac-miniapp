@@ -269,6 +269,26 @@ class WebTests(unittest.TestCase):
             clear.assert_called_once();ai.assert_not_called()
             self.assertEqual(self.ask(feature='python',text='x'*12001).status_code,400)
             self.assertEqual(self.ask(feature=[],text='x').status_code,400)
+    def test_regenerate_selected_answer(self):
+        from learning_store import identity
+        self.login()
+        saved = dict(source="print",history=[
+            dict(role="assistant",content="첫 답"),dict(role="user",content="질문"),
+            dict(role="assistant",content="둘째 답"),dict(role="user",content="추가"),
+            dict(role="assistant",content="셋째 답")])
+        key = identity(FEATURES["python"], ("print",))[0]
+        with patch("web_server.store.load_workspace",return_value=saved), patch(
+            "web_server.store.get_answer") as cache, patch("web_server.store.save_answer"), patch(
+            "web_server.store.save_workspace"), patch("web_server.store.saved_inputs",return_value=[]), patch(
+            "cloud_store.CloudStore.load_workspace",return_value=None), patch.dict(
+            FEATURES["python"].__globals__,chat=lambda *a,**kw:{"choices":[{"message":{"content":"새 답"}}]}):
+            data=dict(feature="python",text="print",key=key,regenerate=2,expected="둘째 답")
+            result=self.ask(**data)
+            self.assertEqual([m["content"] for m in result.json["workspace"]["history"]],
+                             ["첫 답","질문","새 답","추가","셋째 답"])
+            self.assertEqual(self.ask(**data).status_code,409)
+            cache.assert_not_called()
+
     def test_stream_commits_only_complete_answers(self):
         import json
         self.login()

@@ -783,20 +783,42 @@ def create_app(config=None):
         if len(text) > 12000:
             raise ValueError("입력은 12,000자 이내로 줄여 주세요.")
         text = text.strip()
-        previous = store.load_workspace(fn) if name == "python" and data.get("follow") is True else None
-        if previous and starts_new_python_topic(previous, text):
-            previous = None
-        if previous:
-            inputs = (previous["source"], previous["history"], text)
-        else:
+        streaming = request.accept_mimetypes.best == "application/x-ndjson"
+        retry = data.get("regenerate")
+        previous = None
+        if retry is not None:
+            original = store.load_workspace(fn)
+            if not original or data.get("key") != store.identity(fn, (original["source"],))[0]:
+                return jsonify(error="학습 기록이 변경됐어요. 다시 열어 주세요."), 409
+            messages = original.get("history", [{"role": "assistant", "content": original.get("answer")}])
+            if type(retry) is not int or not 0 <= retry < len(messages) or messages[retry]["role"] != "assistant":
+                raise ValueError("다시 만들 답변을 확인해 주세요.")
+            expected = messages[retry]["content"]
+            if name == "python" and retry == 0:
+                from web_features import python
+                expected = python["adapt_python_heading"](original["source"], expected)
+            if data.get("expected") != expected:
+                return jsonify(error="해설이 변경됐어요. 다시 열어 주세요."), 409
+            text = original["source"]
+            if retry:
+                previous = {"source": text, "history": messages[:retry-1]}
+                text = messages[retry-1]["content"]
+        elif name == "python" and data.get("follow") is True:
+            previous = store.load_workspace(fn)
+            if previous and starts_new_python_topic(previous, text):
+                previous = None
+        if not previous and not streaming and retry is None:
             store.forget_workspace(fn)
-            inputs = (text,)
-        answer = store.get_answer(fn, inputs)
+        inputs = (previous["source"], previous["history"], text) if previous else (text,)
+        answer = store.get_answer(fn, inputs) if retry is None else None
         cached = answer is not None
         def finish(answer):
             if not cached:
                 store.save_answer(fn, inputs, answer)
-            if name == "python":
+            if retry is not None and name == "python":
+                messages[retry] = {"role": "assistant", "content": answer}
+                workspace = {**original, "history": messages}
+            elif name == "python":
                 workspace = {"source": previous["source"] if previous else text,
                              "history": previous["history"] + [{"role": "user", "content": text}, {"role": "assistant", "content": answer}] if previous else [{"role": "assistant", "content": answer}]}
             else:
@@ -806,7 +828,7 @@ def create_app(config=None):
 
         if cached:
             return jsonify(finish(answer))
-        if request.accept_mimetypes.best == "application/x-ndjson":
+        if streaming:
             cloud = store.storage.get()
 
             def events():

@@ -28,8 +28,8 @@ function updateNavLens(){
   const top=$('nav-lens').parentElement.getBoundingClientRect().top;
   $('nav-lens').style.setProperty('--lens-y',(box.top-top+box.height/2-12)+'px');
 }
-async function api(url, body, onDelta){
-  const response=await fetch(url,{credentials:'same-origin',method:body?'POST':'GET',headers:body?{'Content-Type':'application/json','X-CSRF-Token':csrf,...(onDelta?{Accept:'application/x-ndjson'}:{})}:{},body:body?JSON.stringify(body):undefined});
+async function api(url, body, onDelta, signal){
+  const response=await fetch(url,{signal,credentials:'same-origin',method:body?'POST':'GET',headers:body?{'Content-Type':'application/json','X-CSRF-Token':csrf,...(onDelta?{Accept:'application/x-ndjson'}:{})}:{},body:body?JSON.stringify(body):undefined});
   if(onDelta && response.headers.get('content-type')?.includes('application/x-ndjson')){
     const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
     let pending='';
@@ -60,10 +60,25 @@ function inline(parent,text){
   const tokens=text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
   for(const token of tokens){if(token.startsWith('`')&&token.endsWith('`'))parent.append(element('code','',token.slice(1,-1)));else if(token.startsWith('**')&&token.endsWith('**'))parent.append(element('strong','',token.slice(2,-2)));else parent.append(document.createTextNode(token));}
 }
+function highlightCode(code,source,language){
+  if(!/^(python|py|bash|shell|sh|git|console)?$/i.test(language)){
+    code.textContent=source;
+    return;
+  }
+  const tokens=/(#[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(\b(?:if|else|elif|for|in|while|def|class|return|import|from|as|with|try|except|finally|raise|and|or|not|is|True|False|None|lambda|yield|async|await|break|continue|pass|git)\b)|([a-zA-Z_]\w*(?=\s*\())|(\b\d+(?:\.\d+)?\b)|([a-zA-Z_]\w*)/g;
+  const kinds=['comment','string','keyword','function','number','variable'];
+  let start=0;
+  for(const m of source.matchAll(tokens)){
+    code.append(source.slice(start,m.index),element('span','syntax-'+kinds[m.slice(1).findIndex(v=>v!==undefined)],m[0]));
+    start=m.index+m[0].length;
+  }
+  code.append(source.slice(start));
+}
 function markdown(parent,text){
+  let language='';
   let code=null, lines=[];
   for(const line of text.split('\n')){
-    if(line.trim().startsWith('```')){if(code){code.textContent=lines.join('\n');lines=[];code=null;}else{const pre=element('pre');code=element('code');pre.append(code);parent.append(pre);}continue;}
+    if(line.trim().startsWith('```')){if(code){highlightCode(code,lines.join('\n'),language);lines=[];code=null;}else{language=line.trim().slice(3).trim();const pre=element('pre');code=element('code');pre.append(code);parent.append(pre);}continue;}
     if(code){lines.push(line);continue;}
     if(!line.trim())continue;
     const heading=/^#{1,6}\s+(.+)/.exec(line);
@@ -77,6 +92,7 @@ function drawDiagram(panel,{type,title,nodes}){
   for(const {label,detail} of nodes){
     const node=element('li','diagram-node');
     node.append(element('strong','',label),element('span','',detail));
+    node.style.setProperty('--order',list.children.length);
     list.append(node);
   }
   panel.replaceChildren(element('h3','',title),list);
@@ -92,7 +108,27 @@ function renderAnswer(text, index=0){
   const status=element('span');
   status.setAttribute('role','status');
   controls.append(toggle,status);
-  $('conversation').append(controls);
+  const turn=element('div','answer-turn');
+  const tools=element('div','answer-tools');
+  function tool(label,action){
+    const button=element('button','',label);
+    button.type='button';
+    button.onclick=action;
+    tools.append(button);
+  }
+  tool('복사',async()=>{
+    try{await navigator.clipboard.writeText(text);toast('답변을 복사했어요.');}
+    catch{toast('클립보드 권한을 확인해 주세요.');}
+  });
+  tool('재생성',()=>ask(false,{index,text,turn}));
+  tool('질문',()=>{
+    if(busy)return;
+    if(current==='python')$('mode').value='follow';
+    $('question').focus();
+  });
+  controls.append(tools);
+  turn.append(controls);
+  $('conversation').append(turn);
   const container=element('div','answer-original');
   const diagram=element('section','answer-diagram');
   const drawer=element('div','diagram-drawer');
@@ -102,7 +138,7 @@ function renderAnswer(text, index=0){
   drawer.inert=true;
   clip.append(diagram);
   drawer.append(clip);
-  $('conversation').append(drawer,container);
+  turn.append(drawer,container);
   toggle.onclick=async()=>{
     if(!diagram.childElementCount){
       toggle.disabled=true;
@@ -309,17 +345,33 @@ async function selectFeature(name){
   if(name==='python' && workspace && draft?.text && draft.mode==='follow')$('mode').value='follow';
   resizeQuestion();renderResources();restoreScroll();setBusy(false);notice(error?error.message:'',!!error);
 }
-async function ask(follow){
-  if(busy||featureLoading)return;const text=$('question').value;if(!text.trim()){setBusy(true);try{await api('/api/ask',{feature:current,text,follow:false});}catch(error){notice(error.message,true);}finally{workspace=null;render();renderResources();setBusy(false);}return;}if(text.length>12000){notice('입력은 12,000자 이내로 줄여 주세요.',true);return;}
+let activeAnswer=null;
+function setStopButton(active){
+  const button=$('send');
+  button.disabled=false;
+  button.classList.toggle('stop-answer',active);
+  button.textContent=active?'■':'↑';
+  button.title=active?'답변 생성 중지':'질문 전송 (Ctrl+Enter)';
+  button.setAttribute('aria-label',active?'답변 생성 중지':'질문 전송');
+}
+async function ask(follow,retry=null){
+  if(busy||featureLoading)return;const text=retry?workspace.source:$('question').value;if(!text.trim()){setBusy(true);try{await api('/api/ask',{feature:current,text,follow:false});}catch(error){notice(error.message,true);}finally{workspace=null;render();renderResources();setBusy(false);}return;}if(text.length>12000){notice('입력은 12,000자 이내로 줄여 주세요.',true);return;}
   const token=++generation;
   setBusy(true);notice('');hideSelection();
   const feed=$('conversation');
-  if(!follow)feed.replaceChildren();
+  const controller=new AbortController();
+  activeAnswer=controller;
+  setStopButton(true);
+  const oldTop=feed.scrollTop,oldMode=$('mode').value;
+  if(!follow&&!retry)feed.replaceChildren();
   const bubble=element('div','user-message',text);
   const live=element('div','assistant-message answer-loading');
   live.setAttribute('aria-label','답변 작성 중');
-  feed.append(bubble,live);
-  feed.scrollTop=follow?feed.scrollHeight:0;
+  if(retry)retry.turn.replaceChildren(live);
+  else{
+    feed.append(bubble,live);
+    feed.scrollTop=follow?feed.scrollHeight:0;
+  }
   let output='',frame;
   function paint(){
     frame=0;
@@ -328,21 +380,32 @@ async function ask(follow){
     live.classList.remove('answer-loading');
     live.replaceChildren();
     markdown(live,output);
-    if(pinned)feed.scrollTop=feed.scrollHeight;
+    if(pinned&&!retry)feed.scrollTop=feed.scrollHeight;
   }
   try{
-    const data=await api('/api/ask',{feature:current,text,follow:!!follow},delta=>{
+    const payload={feature:current,text,follow:!!follow};
+    if(retry)Object.assign(payload,{regenerate:retry.index,key:workspace.key,expected:retry.text});
+    const data=await api('/api/ask',payload,delta=>{
       output+=delta;
       if(!frame)frame=requestAnimationFrame(paint);
-    });
+    },controller.signal);
     if(token!==generation)return;
-    workspace=data.workspace;history=data.history;drafts.delete(current);setQuestion('');
-    render();renderResources();toast(data.cached?'저장한 답변을 불러왔어요.':'학습 기록에 저장했어요.');
-    feed.scrollTop=follow?feed.scrollHeight:0;
+    workspace=data.workspace;history=data.history;
+    if(!retry){drafts.delete(current);setQuestion('');}
+    render();renderResources();
+    if(retry)$('mode').value=oldMode;
+    toast(retry?'해설을 다시 만들었어요.':data.cached?'저장한 답변을 불러왔어요.':'학습 기록에 저장했어요.');
+    feed.scrollTop=retry?oldTop:follow?feed.scrollHeight:0;
   }catch(error){
-    if(token===generation){render();notice(error.message,true);}
+    if(token===generation){
+      render();feed.scrollTop=oldTop;$('mode').value=oldMode;
+      if(controller.signal.aborted)toast('답변 생성을 중지했어요.');
+      else notice(error.message,true);
+    }
+  }finally{
+    cancelAnimationFrame(frame);
+    activeAnswer=null;setStopButton(false);setBusy(false);$('question').focus();
   }
-  finally{$('notice').classList.remove('loading');setBusy(false);$('question').focus();}
 }
 const resourceScroll=document.querySelector('.resource-scroll');
 const scrollPositions=new Map();
@@ -411,7 +474,7 @@ if('ResizeObserver' in window){
   const questionLayout=new ResizeObserver(entries=>{const width=entries[0].contentRect.width;if(width!==lastQuestionWidth){lastQuestionWidth=width;resizeQuestion();}});
   questionLayout.observe($('question'));
 }
-$('composer').onsubmit=event=>{event.preventDefault();ask(current==='python'&&$('mode').value==='follow');};
+$('composer').onsubmit=event=>{event.preventDefault();if(activeAnswer){activeAnswer.abort();return;}ask(current==='python'&&$('mode').value==='follow');};
 // Python completions stay in the browser and never become input until accepted.
 const field=$('question');
 const inputLayer=element('div','question-layer');
@@ -1544,7 +1607,11 @@ async function startQuiz(scheduled=false){
       const index=indices[pos],q=round.questions[index];
       quizPanel.replaceChildren(element('small','',topics[q.feature]+'  ·  '+(retry?'재도전':'맞춤 퀴즈')+'   '+(pos+1)+' / '+indices.length),
         element('h2','',q.question));
-      if(q.code)quizPanel.append(element('pre','',q.code));
+      if(q.code){
+        const pre=element('pre');
+        highlightCode(pre,q.code,q.feature==='python'?'python':'bash');
+        quizPanel.append(pre);
+      }
       const feedback=element('div','quiz-feedback');
       const options=q.options.map((label,i)=>quizButton((i+1)+'.  '+label,async()=>{
         options.forEach(b=>b.disabled=true);
@@ -1558,6 +1625,7 @@ async function startQuiz(scheduled=false){
           const ok=chosen===answer.correct;
           if(!ok){wrong.push(index);options[chosen].classList.add('incorrect');}
           options[answer.correct].classList.add('correct');
+          if(ok)celebrateCorrect(options[chosen]);
           feedback.replaceChildren(element('strong','',ok?'정답이에요!':'정답은 '+(answer.correct+1)+'번이에요.'));
           if(chosen!==i)feedback.append(element('p','','이미 제출한 첫 답안 '+(chosen+1)+'번으로 채점했어요.'));
           if(!ok)feedback.append(element('p','','내가 고른 보기 · '+answer.reasons[chosen]));
@@ -1829,4 +1897,45 @@ function moveNavEffects(){
       {duration:570,easing:'ease-out'});
     motion.onfinish=motion.oncancel=()=>scattering.delete(dot);
   }
+}
+
+const conversation=$('conversation');
+const jump=element('button','jump-latest','↓');
+jump.type='button';
+jump.hidden=true;
+jump.setAttribute('aria-label','최신 답변으로 이동');
+document.querySelector('.composer-area').prepend(jump);
+function updateJump(){
+  jump.hidden=conversation.scrollHeight-conversation.clientHeight-conversation.scrollTop<100;
+}
+jump.onclick=()=>conversation.scrollTo({top:conversation.scrollHeight,behavior:'smooth'});
+conversation.addEventListener('scroll',updateJump);
+new ResizeObserver(updateJump).observe(conversation);
+new MutationObserver(updateJump).observe(conversation,{childList:true,subtree:true});
+conversation.addEventListener('transitionend',updateJump);
+
+function setDaylight(){
+  const hour=new Date().getHours();
+  document.documentElement.dataset.light=hour<6?'night':hour<11?'morning':hour<18?'day':hour<22?'evening':'night';
+}
+setDaylight();
+setInterval(setDaylight,60000);
+let typingTimer;
+field.addEventListener('input',()=>{
+  $('composer').classList.add('typing');
+  clearTimeout(typingTimer);
+  typingTimer=setTimeout(()=>$('composer').classList.remove('typing'),600);
+});
+function celebrateCorrect(button){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const burst=element('span','correct-burst');
+  burst.setAttribute('aria-hidden','true');
+  button.append(burst);
+  for(let i=0;i<12;i++){
+    const star=element('i','','✦');
+    star.style.setProperty('--angle',i*30+'deg');
+    star.style.setProperty('--reach',24+(i%3)*12+'px');
+    burst.append(star);
+  }
+  setTimeout(()=>burst.remove(),950);
 }
