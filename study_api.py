@@ -1,5 +1,6 @@
 import time
 from study_catalogue import BOOKS, Book, catalog, original
+from uuid import UUID
 from flask import jsonify, request
 from learning_store import storage
 from cloud_store import CloudStoreError
@@ -7,6 +8,36 @@ from study_store import PROJECTS, UNITS, StudyStore, StudyError, require, label
 
 
 def register_study(app, protected):
+    @app.route("/api/study/folders", methods=["GET", "POST"])
+    @protected
+    def folders():
+        cloud = storage.get()
+        try:
+            if request.method == "GET":
+                return jsonify(cloud.load_workspace("study_folders", "v1") or {"folders": [], "placements": {}})
+            data = request.get_json(silent=True)
+            require(isinstance(data, dict))
+            items, placements = data.get("folders"), data.get("placements")
+            require(isinstance(items, list) and len(items) <= 100)
+            require(isinstance(placements, dict) and len(placements) <= 1000)
+            names = {}
+            for item in items:
+                require(isinstance(item, dict))
+                folder_id = label(item.get("id"), 36)
+                require(str(UUID(folder_id)) == folder_id and folder_id not in names)
+                names[folder_id] = label(item.get("name"), 60)
+            require(len({name.casefold() for name in names.values()}) == len(names))
+            for project_id, folder_id in placements.items():
+                require(str(UUID(project_id)) == project_id and isinstance(folder_id, str) and folder_id in names)
+            state = {"folders": [{"id": key, "name": value} for key, value in names.items()],
+                     "placements": placements}
+            cloud.save_workspace("study_folders", "v1", state)
+            return jsonify(state)
+        except (StudyError, ValueError):
+            return jsonify(error="폴더 이름과 프로젝트 구성을 확인해 주세요."), 400
+        except CloudStoreError:
+            return jsonify(error="폴더 구성을 읽거나 저장하지 못했어요. 다시 시도해 주세요."), 503
+
     @app.get("/api/study/<uuid:pid>/original")
     @protected
     def file_for_book(pid):

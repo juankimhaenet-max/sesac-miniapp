@@ -97,3 +97,8 @@
  .sp-lesson .sp-row{flex-wrap:wrap}
  .sp-preview{padding:15px}
 }
+
+.sp-folders{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-bottom:14px}
+.sp-folders:empty{display:none}
+#study .sp-folders button{max-width:100%;padding:5px 10px;font-size:12px}
+.sp-tile:has(.sp-actions) .sp-default{right:59px}

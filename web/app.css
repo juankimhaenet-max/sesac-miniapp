@@ -784,7 +784,7 @@ nav #quiz-open .quiz-wordmark{width:36px;height:22px;overflow:visible;fill:curre
   }
 }
 
-.site-corner{position:fixed;top:5px;right:10px;z-index:21;display:grid;gap:4px;pointer-events:none}
+.site-corner{position:fixed;top:5px;right:calc(26px + env(safe-area-inset-right, 0px));z-index:21;display:grid;gap:4px;pointer-events:none}
 .site-corner :is(#presence-count,.developer-feedback){
   align-items:center;
   justify-content:center;

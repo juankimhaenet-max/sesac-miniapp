@@ -97,9 +97,68 @@
       }).catch(()=>{});
     }
     tools.append(e('h2','','학습 프로젝트  '+projects.length),search,sort);
+    const folders = box('sp-folders');
+    tools.after(folders);
+    let folderState;
+    let selectedFolder = '*';
+    let savingFolders = false;
+    try{
+      folderState = await api('/api/study/folders');
+    }catch(err){
+      folders.append(e('p','sp-warning',err.message),btn('다시 시도',library));
+    }
+    if(!live(s))return;
+
+    async function saveFolders(change){
+      if(savingFolders)return;
+      savingFolders=true;
+      try{
+        const next=structuredClone(folderState);
+        change(next);
+        folderState=await post('folders',next);
+        if(!live(s))return;
+        if(selectedFolder && selectedFolder!=='*' && !folderState.folders.some(f=>f.id===selectedFolder))selectedFolder='*';
+        renderFolders();
+        renderCards();
+      }finally{savingFolders=false;}
+    }
+
+    function renderFolders(){
+      if(!folderState)return;
+      folders.replaceChildren();
+      const choices=[{id:'*',name:'전체'},{id:'',name:'분류 안 됨'},...folderState.folders];
+      for(const folder of choices){
+        const tab=btn(folder.name,()=>{
+          selectedFolder=folder.id;
+          renderFolders();
+          renderCards();
+        },folder.id===selectedFolder?'selected':'');
+        tab.setAttribute('aria-pressed',String(folder.id===selectedFolder));
+        folders.append(tab);
+      }
+      folders.append(btn('＋ 새 폴더',async()=>{
+        const name=prompt('폴더 이름')?.trim();
+        if(name)await saveFolders(next=>next.folders.push({id:crypto.randomUUID(),name}));
+      }));
+      const active=folderState.folders.find(f=>f.id===selectedFolder);
+      if(!active)return;
+      folders.append(btn('이름 변경',async()=>{
+        const name=prompt('폴더 이름',active.name)?.trim();
+        if(name)await saveFolders(next=>{next.folders.find(f=>f.id===active.id).name=name;});
+      }),btn('폴더 삭제',async()=>{
+        if(!confirm('폴더를 삭제할까요? 프로젝트는 분류 안 됨으로 이동합니다.'))return;
+        await saveFolders(next=>{
+          next.folders=next.folders.filter(f=>f.id!==active.id);
+          for(const id of Object.keys(next.placements))if(next.placements[id]===active.id)delete next.placements[id];
+        });
+      }));
+    }
     function renderCards(){
       list.replaceChildren();
-      const shown=projects.filter(p=>p.title.toLowerCase().includes(search.value.trim().toLowerCase()));
+      const shown=projects.filter(p=>{
+        const folder=folderState?.placements[p.id]||'';
+        return (selectedFolder==='*'||selectedFolder===folder)&&p.title.toLowerCase().includes(search.value.trim().toLowerCase());
+      });
       if(sort.value==='name')shown.sort((a,b)=>a.title.localeCompare(b.title,'ko'));
       if(sort.value==='done')shown.sort((a,b)=>b.completed/b.total-a.completed/a.total);
       for(const p of shown){
@@ -115,17 +174,32 @@
         const actions=e('details','sp-actions'),more=e('summary','','•••');
         more.setAttribute('aria-label','프로젝트 관리');
         const panel=box('sp-panel');
-        if(ready)panel.append(btn('이름 변경',async()=>{
+        if(folderState?.folders.length){
+          const move=e('select');
+          move.setAttribute('aria-label',p.title+' 이동할 폴더');
+          move.add(new Option('분류 안 됨',''));
+          for(const folder of folderState.folders)move.add(new Option(folder.name,folder.id));
+          move.value=folderState.placements[p.id]||'';
+          panel.append(move,btn('폴더로 이동',()=>saveFolders(next=>{
+            if(move.value)next.placements[p.id]=move.value;
+            else delete next.placements[p.id];
+          })));
+        }
+        if(ready&&!p.default)panel.append(btn('이름 변경',async()=>{
           const title=prompt('프로젝트 이름',p.title)?.trim();
           if(title){await post(p.id+'/rename',{title});if(live(s))library();}
         }));
-        panel.append(btn('삭제',remove,'sp-danger'));actions.append(more,panel);
+        if(!p.default)panel.append(btn('삭제',remove,'sp-danger'));
+        actions.append(more,panel);
         actions.ontoggle=()=>{if(actions.open)list.querySelectorAll('details').forEach(el=>{if(el!==actions)el.open=false;});};
-        list.append(box('sp-tile',card,p.default?e('small','sp-default','기본 교재'):actions));
+        const tile=box('sp-tile',card);
+        if(p.default)tile.append(e('small','sp-default','기본 교재'));
+        if(panel.childElementCount)tile.append(actions);
+        list.append(tile);
       }
-      if(!shown.length&&projects.length)list.append(e('p','','검색 결과가 없어요.'));
+      if(!shown.length&&projects.length)list.append(e('p','',search.value.trim()?'검색 결과가 없어요.':'이 목록에 프로젝트가 없어요.'));
     }
-    search.oninput=sort.onchange=renderCards;renderCards();
+    search.oninput=sort.onchange=renderCards;renderFolders();renderCards();
   }
 
   async function preview(file){

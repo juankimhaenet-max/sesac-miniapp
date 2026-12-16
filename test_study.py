@@ -132,3 +132,20 @@ class LifecycleTests(Base):
         self.assertEqual(self.db.tables["study_projects"][0]["status"],"retired")
         self.assertEqual(self.post(self.pid+"/read").status_code,404)
         self.assertFalse(self.db.tables["study_units"])
+
+
+class FolderTests(Base):
+    def test_folder_storage_is_account_scoped(self):
+        folder_id = "11111111-1111-4111-8111-111111111111"
+        saved = {}
+        with patch.object(CloudStore, "save_workspace", autospec=True,
+                          side_effect=lambda cloud, key, version, state: saved.update({cloud.owner: state})), patch.object(
+                CloudStore, "load_workspace", autospec=True,
+                side_effect=lambda cloud, key, version: saved.get(cloud.owner)):
+            state = {"folders": [{"id": folder_id, "name": "AI 기초"}],
+                     "placements": {self.pid: folder_id}}
+            self.assertEqual(self.post("folders", **state).status_code, 200)
+            self.assertEqual(self.client.get("/api/study/folders").json, state)
+            self.login("bob")
+            self.assertEqual(self.client.get("/api/study/folders").json["placements"], {})
+            self.assertEqual(self.post("folders", folders=[], placements=state["placements"]).status_code, 400)
