@@ -1,0 +1,74 @@
+[
+  {
+    "id": "3e13d411-4c90-5ab8-8a6f-0de467602b2c",
+    "day": 2,
+    "title": "2일차 Solar 첫 호출과 AI 개론",
+    "digest": "de582f32b20078615c6ac8ab4967ddbce49c2d645d640380c116178474f55ed3",
+    "total": 11,
+    "pages": 59,
+    "size": 2518437
+  },
+  {
+    "id": "0256a1b0-bcf8-55a1-ae1a-0efedfc4a101",
+    "day": 3,
+    "title": "3일차 바이브코딩 기초",
+    "digest": "5fe1d3f20100794b7ae095b976e7a45f2ec425cf94276e8c56329c7c2fcb2da0",
+    "total": 8,
+    "pages": 32,
+    "size": 2553707
+  },
+  {
+    "id": "b4019e73-e214-5e7e-af34-779efc332033",
+    "day": 6,
+    "title": "6일차 프롬프트 엔지니어링",
+    "digest": "f3d7539e33861921400f79ac6e5dff3d125e894b7b45a09f4f83508476d5de96",
+    "total": 8,
+    "pages": 32,
+    "size": 1733489
+  },
+  {
+    "id": "cb2c3232-b707-5de8-89d6-c01324258937",
+    "day": 7,
+    "title": "7일차 컨텍스트 엔지니어링",
+    "digest": "00b2da7ef61baa6773613ea88e4dbc8055b0ad420b4ce7ce8114adb1166cbbca",
+    "total": 7,
+    "pages": 27,
+    "size": 1223104
+  },
+  {
+    "id": "bc980db2-b30e-5dce-88b6-a74d252efe59",
+    "day": 8,
+    "title": "8일차 RAG 1 문서 구조화와 검색",
+    "digest": "cac8df919e1b9740eea022b09822f4c86b3594e79e6927cdfc8ac24aff775629",
+    "total": 8,
+    "pages": 32,
+    "size": 1490180
+  },
+  {
+    "id": "fe0703f0-223a-5416-80af-04d9dd93525d",
+    "day": 9,
+    "title": "9일차 RAG 2 검색 품질과 근거 검증",
+    "digest": "b8d6065b767277ae747641364a4dae512f825617f45185e8be8204bae87c708e",
+    "total": 6,
+    "pages": 25,
+    "size": 1050616
+  },
+  {
+    "id": "acbbe724-2f30-5230-b071-bab19920c99d",
+    "day": 10,
+    "title": "10일차 Tool Calling",
+    "digest": "e6438ce1c9291172edaf84faca4bfd3ead71e8c27e7de9e29b05b93d9a1e7fdd",
+    "total": 6,
+    "pages": 25,
+    "size": 1014172
+  },
+  {
+    "id": "ab20005f-700c-5ee9-9699-2343d7ba2be2",
+    "day": 11,
+    "title": "11일차 LangGraph",
+    "digest": "84d36c25a94fc8bdb38c41f70ea591772b77aeedba0054ad8b2f823255ea9932",
+    "total": 6,
+    "pages": 25,
+    "size": 1040595
+  }
+]

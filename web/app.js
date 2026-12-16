@@ -1225,6 +1225,7 @@ const topics={python:'Python',task:'Git 작업순서',command:'Git 명령어'};
 let dashboardPage=0, topic='all', dashboardRequest=0;
 
 function toggleDashboard(open){
+  window.closeStudy?.();
   closeQuiz();
   dashboardRequest++;
   $('dashboard-splash')?.remove();
@@ -2070,7 +2071,6 @@ function quizIntro(){
 function daysUntil(date,day){return Math.max(0,Math.round((Date.parse(date)-Date.parse(day))/86400000));}
 function openQuizView(id){
   if(busy)return;
-  if($(id).classList.contains('active')){closeQuiz();return;}
   toggleDashboard(false);
   setResources(false);
   $('app').classList.add('quiz-open');

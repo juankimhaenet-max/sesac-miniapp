@@ -93,11 +93,16 @@ def create_app(config=None):
                 store.storage.reset(token)
         return wrapper
 
+    from study_api import register_study
+    register_study(app, protected)
+    origin = (settings.get("SUPABASE_URL") or "").rstrip("/")
+    storage_origin = " " + origin if re.fullmatch(r"https://[a-zA-Z0-9.-]+", origin) else ""
+
     @app.after_request
     def headers(response):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self'" + storage_origin + "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         if request.path.startswith(("/api/", "/auth/", "/oauth2callback")):
             response.headers["Cache-Control"] = "no-store"
         return response

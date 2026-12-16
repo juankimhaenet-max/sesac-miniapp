@@ -19,6 +19,15 @@
 | 읽기만 | `solar.py` | Solar 를 호출하는 chat 함수입니다(2일차 노트북과 같음) |
 | 읽기만 | `.github/workflows/ai-review.yml`, `.github/scripts/ai_review.py` | push 할 때마다 바뀐 .py 파일과 `requirements.md` 를 Solar 에 보내 AI 코드 리뷰 댓글을 답니다. 고치지 않습니다 |
 
+## Study Projects · PDF 학습
+
+웹 앱에서 Google 로그인 후 왼쪽 책 아이콘을 엽니다. 기본 교재 8권의 첫 단원은 바로 볼 수 있습니다. 각 교재의 원본 안내는 1쪽에 있고 학습 목차는 2쪽부터 시작합니다. 기본 교재는 공통으로 제공하며 진도, 질문, 퀴즈 결과는 계정별로 분리합니다.
+
+- 새 프로젝트에서 텍스트 PDF 한 개를 선택하세요. 20MB·300쪽까지 지원하며 스캔본은 먼저 문자 인식이 필요합니다. 누락 쪽과 코드 들여쓰기는 원본으로 확인하세요.
+- 첫 단원과 선택한 단원만 기본으로 생성합니다. 전체 생성을 켜면 교재를 열어 둔 동안 순서대로 처리합니다. 질문과 단원 텍스트는 Solar로 전달되며 AI 사용량이 발생합니다.
+- 단원 완료는 직접 표시합니다. 실습 코드는 실행하지 않으며 복습 퀴즈는 제출 후 정답과 해설을 보여 줍니다. 기본 과목 기록과 Muse에는 합산하지 않습니다.
+- 다른 환경에서 설치할 때는 기존 Supabase 설정 후 [전용 SQL](supabase/study_projects.sql)을 실행하고 `uv run python main.py`로 시작합니다. 개인 PDF는 비공개 버킷에 저장합니다. 기본 교재의 계정별 상태는 기존 저장소의 별도 `study.` 접두어로 구분합니다.
+
 ## 제출할 내용
 
 아래 칸을 내 말로 채웁니다. 12-07(월) 마감 점검 전에 채워 push 하고, 12-08(화)까지 보완합니다.
@@ -366,3 +375,10 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | 대시보드 정렬 목록 디자인 통일 | web/app.css | 질문창 드롭다운 스타일을 공유하고 정렬 목록은 아래로 펼치도록 조정 |
 | 2026-12-16 | 맞춤 퀴즈와 풀이 기록 UX/UI 고도화 | quiz.py, web_server.py, learning_store.py, web/app.js, web/app.css, test_quiz.py | 출제 조건과 변형 문제, 1·3·7일 복습과 졸업, 검색·필터·과목별 정답률, 원본 연결, 키보드 풀이와 결과 모션 추가 |
 | 2026-12-16 | 맞춤 퀴즈와 기록 상세 UX 및 모션 개선 | quiz.py, web_server.py, web/app.js, web/app.css, test_quiz.py | 출제 가능 수와 설정 기억, 분할 진행 바, 해설 영역 고정, 이전 점수 비교, 복습 단계와 상세 탐색 및 성취 효과 추가 |
+| 2026-12-16 | PDF 학습 프로젝트 설계 | docs/superpowers/specs/2026-12-16-study-projects-design.md | 교재 재구성, 단원별 카드·실습·퀴즈, 기존 학습 기록과의 분리 기준 정리 |
+| 2026-12-16 | Study Projects 구현 계획 | docs/superpowers/plans/2026-12-16-study-projects.md | 계정별 저장, PDF 판독, 단원 생성 및 화면별 검증 절차 정리 |
+| 2026-12-16 | PDF 프로젝트 구현과 최종 검증 | web/study*, web/vendor/pdfjs, web/app.js, web/index.html, study_*.py, web_server.py, supabase/study_projects.sql, test_study.py, tests/study-pdf.mjs | 비공개 PDF 가져오기, 단원 생성과 복습, PC·모바일 화면 및 계정 분리 검증 |
+| 2026-12-16 | 학습자료 PDF마다 기본 프로젝트 구성 | study_catalog/, study_catalogue.py, README.md | 기본 교재 8개와 단원 60개, 첫 단원 교재와 계정별 학습 상태 연결 |
+| 2026-12-16 | 학습 아이콘을 다시 누르면 목록으로 이동 | web/study.js | 교재 화면에서 책 아이콘을 누르면 Study Projects 목록으로 돌아가도록 수정 |
+| 2026-12-16 | 사이드바 재클릭 동작 통일 | web/app.js | 맞춤 퀴즈와 퀴즈 기록 아이콘 재클릭 시 각 첫 화면으로 이동 |
+| 2026-12-16 | 학습 프로젝트 카드 이미지 제거 | web/study.js, web/study.css | 이어서 학습 배너를 유지하고 카드에 제목과 진행률 표시 |
