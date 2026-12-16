@@ -1456,3 +1456,16 @@ nav #quiz-open .quiz-wordmark{width:36px;height:22px;overflow:visible;fill:curre
   #quiz-panel .quiz-feedback{height:180px}
   #quiz-panel .log-section h3{font-size:13px}
 }
+
+@media (max-width:1180px){
+  #app.nav-open:is(.resources-open,:not(.resources-open)){
+    grid-template-columns:calc(clamp(145px,42vw,220px) + var(--bookmark-width)) minmax(0,1fr);
+  }
+  #app.nav-open #navigation{overflow-y:auto;scrollbar-width:thin}
+  #app.nav-open #navigation .nav-label{display:inline}
+  #app.nav-open #navigation :is(.nav-items button,#muse-open,#logout){
+    justify-content:flex-start;
+    text-align:left;
+  }
+  #app.nav-open #navigation .nav-label{white-space:normal;overflow-wrap:anywhere}
+}
