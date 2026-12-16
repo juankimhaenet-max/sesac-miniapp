@@ -6,11 +6,17 @@ TARGET=ROOT/'.local/vercel-web'
 FILES=['quiz.py','main.py','web_server.py','web_features.py','solar.py','cloud_store.py','learning_store.py',
        'app.py','python_helper.py','learning_examples.py','web/index.html','web/app.css','web/app.js','web/splash.js','web/oauth-complete.html','web/oauth-complete.js','web/water-surface.svg','web/water-droplet.svg',
        'assets/login-cat-stairs.webp','assets/learning-symbol.webp','assets/instep-splash.gif','assets/instep-symbol.svg']
+STUDY_MODULES = ('study_api.py', 'study_catalogue.py', 'study_lessons.py', 'study_store.py')
+STUDY_STATIC = ('study.js', 'study.css', 'study-pdf.js', 'study-art.png')
+STUDY_CATALOG = ('index.json',) + tuple(
+    f'day{day}.{ext}' for day in (2, 3, 6, 7, 8, 9, 10, 11) for ext in ('json', 'pdf')
+)
+
 def prepare(target=None):
     global TARGET
     TARGET = Path(target) if target else TARGET
     TARGET.mkdir(parents=True,exist_ok=True)
-    for name in FILES:
+    for name in [*FILES, *STUDY_MODULES, *(f'study_catalog/{name}' for name in STUDY_CATALOG)]:
         output=TARGET/name
         output.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(ROOT/name,output)
@@ -23,6 +29,9 @@ def prepare(target=None):
                           ('assets/instep-splash.gif','public/assets/instep-splash.gif'),
                           ('assets/instep-symbol.svg','public/assets/instep-symbol.svg')]:
         dest=TARGET/target;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(ROOT/source,dest)
+    for name in STUDY_STATIC:
+        shutil.copyfile(ROOT / 'web' / name, TARGET / 'public/static' / name)
+    shutil.copytree(ROOT / 'web/vendor/pdfjs', TARGET / 'public/static/vendor/pdfjs', dirs_exist_ok=True)
     return TARGET
 if __name__=='__main__':
     import sys

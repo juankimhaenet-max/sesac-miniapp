@@ -382,3 +382,4 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | 학습 아이콘을 다시 누르면 목록으로 이동 | web/study.js | 교재 화면에서 책 아이콘을 누르면 Study Projects 목록으로 돌아가도록 수정 |
 | 2026-12-16 | 사이드바 재클릭 동작 통일 | web/app.js | 맞춤 퀴즈와 퀴즈 기록 아이콘 재클릭 시 각 첫 화면으로 이동 |
 | 2026-12-16 | 학습 프로젝트 카드 이미지 제거 | web/study.js, web/study.css | 이어서 학습 배너를 유지하고 카드에 제목과 진행률 표시 |
+| 2026-12-16 | Vercel 학습 프로젝트 배포 복구 | deployment/prepare.py | 배포 빌드에 학습 모듈, 기본 PDF 교재, 브라우저 스크립트를 포함 |
