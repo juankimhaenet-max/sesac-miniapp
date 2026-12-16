@@ -730,23 +730,19 @@ nav #quiz-open .quiz-wordmark{width:36px;height:22px;overflow:visible;fill:curre
   flex:none;
   width:var(--bookmark-width);
   margin-top:58px;
-  padding:4px;
-  background:#1c1c1ef5;
-  border:1px solid #ffffff1b;
-  border-left:0;
-  border-radius:0 9px 9px 0;
+  gap:6px;
+  position:relative;
+  z-index:3;
 }
-.navigation-bookmark button{min-height:32px}
 #app.dashboard-open .navigation-bookmark,#app.quiz-open .navigation-bookmark{visibility:hidden}
 #app:not(.resources-open) #resources{display:none}
 @media(max-width:700px){
   #app{--bookmark-width:38px}
-  .navigation-bookmark{margin-top:54px;padding-inline:2px}
 }
 
 @media(min-width:1181px){
-  #app.resources-open{grid-template-columns:calc(70px + var(--bookmark-width)) min(680px,44vw) minmax(0,1fr)}
-  #app.nav-open.resources-open{grid-template-columns:calc(236px + var(--bookmark-width)) min(680px,44vw) minmax(0,1fr)}
+  #app.resources-open{grid-template-columns:calc(70px + var(--bookmark-width)) min(55vw,var(--drawer-width,min(680px,44vw))) minmax(0,1fr)}
+  #app.nav-open.resources-open{grid-template-columns:calc(236px + var(--bookmark-width)) min(55vw,var(--drawer-width,min(680px,44vw))) minmax(0,1fr)}
   #app.resources-open{column-gap:0}
   #app.resources-open #resources{grid-area:1 / 2}
   #app.resources-open main{grid-area:1 / 3;margin-inline-start:16px}
@@ -1041,8 +1037,6 @@ nav #quiz-open .quiz-wordmark{width:36px;height:22px;overflow:visible;fill:curre
 }
 @keyframes nav-text-in{from{opacity:0;transform:translateX(-7px)}to{opacity:1;transform:none}}
 @media(hover:hover) and (pointer:fine){
-  .navigation-bookmark .resource-shortcut{transition:translate .22s ease,background-color .22s,color .22s}
-  .navigation-bookmark .resource-shortcut:hover{translate:6px 0;background:#303033}
 }
 
 #send.stop-answer{font-size:15px;line-height:1}
@@ -1084,3 +1078,49 @@ pre .syntax-function{color:#f1d9ac}
 }
 @keyframes line-in{from{opacity:0;clip-path:inset(0 100% 100% 0)}to{opacity:1;clip-path:inset(0)}}
 @keyframes typing-glow{from{left:2%}to{left:66%}}
+/* 학습 서랍 책갈피 */
+.navigation-bookmark .resource-shortcut{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:5px;height:62px;width:100%;padding:0;color:#acacb2;border-radius:0 12px 12px 0;
+  background:linear-gradient(115deg,#1b1b1cf5,#28282be8 65%,#1c1c1ef0),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' d='M0 0h72v72H0z'/%3E%3C/svg%3E");
+  box-shadow:inset -1px 1px #ffffff24,inset 0 -1px #ffffff0a,3px 5px 10px #0004;
+  backdrop-filter:blur(14px);transition:translate .32s cubic-bezier(.2,1.55,.4,1),color .16s,box-shadow .2s;
+}
+.navigation-bookmark svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.resource-shortcut::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+  background:radial-gradient(60px 35px at 100% var(--shine,50%),#ffffff30,transparent);transition:opacity .2s}
+.resource-shortcut.unread::after{content:"";position:absolute;right:6px;top:7px;width:5px;height:5px;background:#e4efff;border-radius:50%;box-shadow:0 0 7px #bfd8ff}
+.resource-shortcut.unread::before{animation:record-glint .8s ease-out}
+@keyframes record-glint{0%{opacity:0;background-repeat:no-repeat;background-position:-52px 0}45%{opacity:1}100%{opacity:0;background-repeat:no-repeat;background-position:52px 0}}
+@media(hover:hover){
+  .navigation-bookmark .resource-shortcut:hover{translate:10px 0;color:white;box-shadow:-10px 0 #1b1b1c,inset -1px 1px #ffffff40,4px 8px 15px #0006}
+  .resource-shortcut:hover::before{opacity:1;left:-10px;pointer-events:auto}
+  .resource-shortcut:hover .book-page{transform-origin:12px 12px;animation:turn-page .65s ease}
+  .resource-shortcut:hover .clock-hand{transform-origin:12px 12px;animation:rewind-hand .68s ease-out}
+}
+@keyframes turn-page{50%{transform:perspective(45px) rotateY(-120deg)}}
+@keyframes rewind-hand{to{transform:rotate(-360deg)}}
+.navigation-bookmark .resource-shortcut:active{translate:8px 0;transition-duration:80ms}
+.resource-tabs{position:relative}
+.resource-tabs::before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc(50% - 6px);box-sizing:border-box;border-radius:10px;background:#ffffff10;border:1px solid #ffffff26;box-shadow:0 2px 6px #0003;transition:translate .22s ease}
+#resources[data-view=history] .resource-tabs::before{translate:calc(100% + 4px) 0}
+.resource-tabs button{position:relative}
+.resource-tabs button[aria-selected=true]{background:transparent;box-shadow:none;border-color:transparent}
+.resource-scroll{mask-image:linear-gradient(transparent,black var(--fade-top,0px),black calc(100% - var(--fade-bottom,0px)),transparent)}
+.resource-scroll.has-top{--fade-top:16px}
+.resource-scroll.has-bottom{--fade-bottom:20px}
+#fold-examples{display:block;margin:0 0 8px auto;padding:6px 9px;border-radius:8px;color:#bdbdc3;font-size:11px}
+#fold-examples:hover{color:white;background:#ffffff0a}
+.resource-scroll mark{background:#a8c6ff33;color:#def;border-radius:3px}
+#history .last-viewed{box-shadow:inset 3px 0 #b4c6e5}
+.history-peek{position:fixed;pointer-events:none;z-index:200;width:min(310px,100vw - 24px);padding:14px 16px;
+  background:#29292bee;backdrop-filter:blur(16px);border:1px solid #ffffff26;border-radius:14px;box-shadow:0 10px 30px #0006;
+  font-size:13px;color:#ebebed;line-height:1.7;overflow-wrap:anywhere;animation:peek-enter .15s ease-out}
+@keyframes peek-enter{from{opacity:0;translate:0 3px}}
+#drawer-grip{position:absolute;inset:0 0 0 auto;width:10px;cursor:ew-resize;touch-action:none;display:grid;place-items:center}
+#drawer-grip::before{content:"";height:42px;width:3px;border-radius:4px;background:#ffffff33;transition:background .18s}
+#drawer-grip:is(:hover,:focus-visible)::before,.resizing #drawer-grip::before{background:#ffffffaa}
+#resources.resizing{user-select:none}
+@media(max-width:1180px){#drawer-grip{display:none}}
+@media(max-width:700px){.navigation-bookmark .resource-shortcut{height:54px}.navigation-bookmark svg{width:18px;height:18px}}

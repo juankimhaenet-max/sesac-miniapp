@@ -14,6 +14,21 @@ class WebTests(unittest.TestCase):
         with self.client.session_transaction() as s:s.update(owner=owner,csrf='csrf')
     def ask(self,**body):
         return self.client.post('/api/ask',json=body,headers={'X-CSRF-Token':'csrf'})
+    @patch("cloud_store.CloudStore.request")
+    def test_history_preview(self, request):
+        url = "/api/history/preview"
+        body = {"feature": "python", "text": "print"}
+        headers = {"X-CSRF-Token": "csrf"}
+        self.assertEqual(self.client.post(url, json=body).status_code, 401)
+        self.login()
+        self.assertEqual(self.client.post(url, json=body).status_code, 403)
+        request.assert_not_called()
+        request.return_value = [{"answer": "### 설명\n**출력**하는 `print`"}]
+        result = self.client.post(url, json=body, headers=headers)
+        self.assertEqual(result.json, {"preview": "출력하는 print"})
+        request.assert_called_once()
+        self.assertEqual(request.call_args.args[:2], ("GET", "learning_answers"))
+
     @patch("web_server.requests.get")
     def test_sidebar_weather(self, get):
         url = "/api/sidebar-weather"

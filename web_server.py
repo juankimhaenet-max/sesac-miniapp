@@ -704,6 +704,20 @@ def create_app(config=None):
         fn = feature(name)
         return jsonify(workspace=with_reaction(fn, store.load_workspace(fn)), history=store.saved_inputs(fn), examples=EXAMPLES[name])
 
+    @app.post("/api/history/preview")
+    @protected
+    def history_preview():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+            raise ValueError("질문을 확인해 주세요.")
+        fn = feature(data.get("feature"))
+        key = store.identity(fn, (data["text"],))[0]
+        # 미리보기에서는 마지막 열람 시각과 정렬 순서를 변경하지 않는다.
+        rows = store.storage.get().request("GET", "learning_answers", {"key":"eq."+key,"select":"answer"})
+        answer = rows[0]["answer"] if rows else ""
+        plain = re.sub(r"(?m)^#{1,6} .*?$", "", answer).replace("**", "").replace("`", "")
+        return jsonify(preview=" ".join(plain.split())[:200])
+
     @app.post("/api/history")
     @protected
     def update_history():

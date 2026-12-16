@@ -360,3 +360,4 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | 빗방울 정지 현상 수정 | web/app.css | 모션 줄이기 설정에서도 사이드바 빗방울이 원래 속도로 움직이도록 수정 |
 | 2026-12-16 | 눈과 구름 애니메이션 유지 | web/app.css | 모션 줄이기 설정에서도 비, 눈, 구름이 각자 원래 속도로 움직이도록 통일 |
 | 2026-12-16 | 메인 학습 UX와 감성 효과 | web/app.js, web/app.css, web_server.py, test_web.py | 생성 중지, 해설 재생성, 코드 색상, 하단 이동, 답변 도구, 다이어그램 애니메이션과 시간대 조명, 정답 및 입력 효과 |
+| 2026-12-16 | EX와 History 책갈피 개선 | web/index.html, web/app.css, web/app.js, web_server.py, test_web.py | 책갈피 모션, 검색 강조, 예시 접기, 기록 미리보기, 서랍 크기 조절과 단축키 추가 |

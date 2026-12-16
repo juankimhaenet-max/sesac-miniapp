@@ -196,10 +196,71 @@ function showSkeleton(target,label,count){
     target.append(block);
   }
 }
+const foldedExamples=new Set(),unreadFeatures=new Set();
+const peek=element('div','history-peek');
+peek.hidden=true;
+document.body.append(peek);
+let peekTimer,peekRequest;
+function hidePeek(){
+  clearTimeout(peekTimer);
+  peekRequest?.abort();
+  peek.hidden=true;
+}
+function previewOnHover(button,input){
+  button.removeAttribute('title');
+  button.onpointerenter=event=>{
+    if(event.pointerType==='touch'||busy)return;
+    hidePeek();
+    peekTimer=setTimeout(async()=>{
+      const controller=new AbortController();
+      peekRequest=controller;
+      try{
+        const {preview}=await api('/api/history/preview',{feature:current,text:input},null,controller.signal);
+        if(!preview||controller.signal.aborted||!button.isConnected)return;
+        peek.textContent=preview;
+        peek.hidden=false;
+        const box=button.getBoundingClientRect();
+        peek.style.left=Math.min(box.left,innerWidth-peek.offsetWidth-12)+'px';
+        peek.style.top=(box.bottom+peek.offsetHeight+8<innerHeight?box.bottom+6:Math.max(8,box.top-peek.offsetHeight-6))+'px';
+      }catch{/* 미리보기 실패 시 카드는 그대로 사용할 수 있다. */}
+    },500);
+  };
+  button.onpointerleave=hidePeek;
+}
+function highlightMatch(node,query){
+  const value=node.textContent;
+  let start=0,index=value.toLowerCase().indexOf(query);
+  if(index<0)return;
+  node.replaceChildren();
+  while(index>=0){
+    node.append(value.slice(start,index),element('mark','',value.slice(index,index+query.length)));
+    start=index+query.length;
+    index=value.toLowerCase().indexOf(query,start);
+  }
+  node.append(value.slice(start));
+}
+function updateFold(){
+  const fold=$('fold-examples');
+  fold.hidden=!$('examples').querySelector('details');
+  fold.textContent=$('examples').querySelector('details[open]')?'모두 접기':'모두 펼치기';
+}
+$('fold-examples').onclick=()=>{
+  const open=!$('examples').querySelector('details[open]');
+  for(const section of $('examples').querySelectorAll('details'))section.open=open;
+  updateFold();
+};
 function renderResources(){
+  hidePeek();
   const filter=$('filter').value.toLowerCase();$('examples').replaceChildren();$('history').replaceChildren();
   for(const [category,items] of Object.entries(examples)){
-    const section=element('details','example-category');section.open=true;
+    const section=element('details','example-category');
+    const key=current+':'+category;
+    section.open=!!filter||!foldedExamples.has(key);
+    section.ontoggle=()=>{
+      if(!section.isConnected)return;
+      if(!filter){if(section.open)foldedExamples.delete(key);else foldedExamples.add(key);}
+      updateFold();
+    };
     const summary=element('summary','',category),options=element('div','example-options');let count=0;
     for(const item of items){
       const [label,input]=Array.isArray(item)?item:[item,item];
@@ -209,6 +270,7 @@ function renderResources(){
   }
   if(featureLoading)showSkeleton($('examples'),'예시를 불러오는 중…',4);
   else if(!$('examples').children.length)$('examples').append(element('p','muted','검색어에 맞는 예시가 없어요.'));
+  updateFold();
   const visible=history.filter(input=>input.toLowerCase().includes(filter));
   for(const input of visible){
     const button=resourceButton('',input),reopen=button.onclick;
@@ -216,6 +278,7 @@ function renderResources(){
     const isCurrent=!!workspace&&workspace.source.trim()===input.trim();
     button.classList.toggle('is-current',isCurrent);
     const meta=element('span','history-card-meta');meta.append(element('span','',names[current]));
+    button.classList.toggle('last-viewed',isCurrent);
     if(isCurrent)meta.append(element('span','history-new-label','NEW'));
     const lines=input.trim().split('\n');
     button.append(meta);
@@ -239,7 +302,7 @@ function renderResources(){
       row.historyInput=input;
       button.removeAttribute('title');
       row.append(button,select);$('history').append(row);
-    }else $('history').append(button);
+    }else{previewOnHover(button,input);$('history').append(button);}
   }
   if(featureLoading)showSkeleton($('history'),'학습 기록을 불러오는 중…',4);
   else if(!visible.length){
@@ -247,6 +310,9 @@ function renderResources(){
     empty.append(element('strong','',history.length?'찾는 질문이 없어요.':'첫 질문부터 차곡차곡.'),element('p','',history.length?'다른 키워드로 검색해 보세요.':'질문하고 나면 이곳에서 저장한 해설을 다시 볼 수 있어요.'));
     if(!history.length){const start=element('button','history-start','필수 예시로 시작하기');start.onclick=()=>switchResourceView('examples');empty.append(start);}
     $('history').append(empty);
+  }
+  if(filter){
+    for(const node of document.querySelectorAll('#examples .resource-button,.history-card-title,.history-preview'))highlightMatch(node,filter);
   }
   $('history-count').textContent=String(history.length);
   $('example-count').textContent=String(Object.values(examples).reduce((sum,items)=>sum+items.length,0));
@@ -261,6 +327,8 @@ function renderResources(){
   for(const shortcut of document.querySelectorAll('[data-resource-shortcut]')){
     shortcut.setAttribute('aria-pressed',String($('app').classList.contains('resources-open') && shortcut.dataset.resourceShortcut===view));
   }
+  $('resources').dataset.view=view;
+  syncBookmark();
   $('filter').placeholder=view==='history'?'저장한 질문에서 찾기':'필수 예시에서 찾기';
   $('resource-context').textContent=view==='history'?names[current]+'에서 저장한 질문을 다시 열어 보세요.':names[current]+'의 필수 예시를 골라 바로 질문하세요.';
 
@@ -390,6 +458,7 @@ async function ask(follow,retry=null){
       if(!frame)frame=requestAnimationFrame(paint);
     },controller.signal);
     if(token!==generation)return;
+    if(!retry&&!data.cached&&!history.includes(data.workspace.source)&&data.history.includes(data.workspace.source))unreadFeatures.add(current);
     workspace=data.workspace;history=data.history;
     if(!retry){drafts.delete(current);setQuestion('');}
     render();renderResources();
@@ -420,10 +489,52 @@ function restoreScroll(){
     resourceScroll.scrollTop=scrollPositions.get(scrollKey())||0;
   }
 }
+const drawerPanel=$('resources');
+const historyTab=document.querySelector('[data-resource-shortcut=history]');
+function syncBookmark(){
+  if($('app').classList.contains('resources-open')&&!$('resource-history').hidden)unreadFeatures.delete(current);
+  const unread=unreadFeatures.has(current);
+  historyTab.classList.toggle('unread',unread);
+  historyTab.setAttribute('aria-label',unread?'학습 기록 바로 열기 · 새 기록 있음':'학습 기록 바로 열기');
+}
+let drawerMotion;
 function setResources(open){
-  if(!open)rememberScroll();
+  hidePeek();
+  const showing=$('app').classList.contains('resources-open');
+  if(!open&&(!showing||drawerPanel.inert))return;
+  drawerMotion?.cancel();
+  const viewName=drawerPanel.dataset.view;
+  const tab=document.querySelector('[data-resource-shortcut="'+viewName+'"]');
+  const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const origin=tab?.getBoundingClientRect();
+  if(!open){
+    rememberScroll();
+    if(historyEditing)$('history-save').click();
+    const finish=()=>{
+      $('app').classList.remove('resources-open');
+      drawerPanel.inert=false;
+      $('expand-resources').setAttribute('aria-expanded','false');
+      for(const shortcut of bookmarks.children)shortcut.setAttribute('aria-pressed','false');
+      if(document.activeElement===document.body)tab?.focus({preventScroll:true});
+    };
+    if(reduced||!drawerPanel.offsetWidth){finish();return;}
+    drawerPanel.inert=true;
+    drawerMotion=drawerPanel.animate([{clipPath:'inset(0 round 12px)'},{clipPath:drawerPanel.dataset.clip,opacity:0}],{duration:240,easing:'ease-in'});
+    drawerMotion.onfinish=finish;
+    $('expand-resources').setAttribute('aria-expanded','false');
+    document.querySelectorAll('[data-resource-shortcut]').forEach(el=>el.setAttribute('aria-pressed','false'));
+    return;
+  }
+  drawerPanel.inert=false;
   $('app').classList.toggle('resources-open',open);$('expand-resources').setAttribute('aria-expanded',String(open));$('expand-resources').setAttribute('aria-label',open?'닫기 (Esc)':'필수 예시와 학습 기록 펼치기');$('expand-resources').title=open?'필수 예시와 기록 접기':'필수 예시와 기록 펼치기';
-  if(open)restoreScroll();
+  syncBookmark();
+  restoreScroll();
+  if(!showing&&origin){
+    const box=drawerPanel.getBoundingClientRect();
+    const top=Math.max(0,origin.top-box.top);
+    drawerPanel.dataset.clip='inset('+top+'px calc(100% - '+origin.width+'px) '+Math.max(0,box.height-top-origin.height)+'px 0 round 12px)';
+    if(!reduced)drawerMotion=drawerPanel.animate([{clipPath:drawerPanel.dataset.clip,opacity:.6},{clipPath:'inset(0 round 12px)',opacity:1}],{duration:320,easing:'cubic-bezier(.18,.8,.2,1)'});
+  }
   const view=resourceView||(history.length?'history':'examples');
   for(const shortcut of document.querySelectorAll('[data-resource-shortcut]')){
     shortcut.setAttribute('aria-pressed',String(open && shortcut.dataset.resourceShortcut===view));
@@ -452,6 +563,9 @@ function switchResourceView(view){
   $('filter').value='';
   renderResources();
   restoreScroll();
+  if(drawerPanel.offsetWidth&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+    $('resource-'+view).animate([{opacity:0,transform:'translateX('+(view==='examples'?-12:12)+'px)'},{opacity:1,transform:'none'}],{duration:220});
+  }
 }
 for(const tab of document.querySelectorAll('[data-resource-view]')){
   tab.onclick=()=>switchResourceView(tab.dataset.resourceView);
@@ -1844,7 +1958,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSelection();});
 window.addEventListener('resize',hideSelection);
 const scrollTimers=new WeakMap();
 document.addEventListener('scroll',event=>{
-  hideSelection();
+  hideSelection();hidePeek();
   const el=event.target;
   if(!(el instanceof HTMLElement))return;
   el.classList.add('scrolling-now');
@@ -1939,3 +2053,55 @@ function celebrateCorrect(button){
   }
   setTimeout(()=>burst.remove(),950);
 }
+
+function updateFades(){
+  resourceScroll.classList.toggle('has-top',resourceScroll.scrollTop>4);
+  resourceScroll.classList.toggle('has-bottom',resourceScroll.scrollHeight-resourceScroll.scrollTop-resourceScroll.clientHeight>4);
+}
+resourceScroll.addEventListener('scroll',updateFades);
+const fades=new ResizeObserver(updateFades);
+fades.observe(resourceScroll);
+for(const panel of resourceScroll.children)fades.observe(panel);
+document.addEventListener('click',event=>{
+  if(!event.composedPath().includes(drawerPanel)&&!event.composedPath().includes(bookmarks)&&!drawerPanel.inert)setResources(false);
+});
+document.addEventListener('keydown',event=>{
+  if(!event.altKey||event.ctrlKey||event.metaKey||event.repeat||event.isComposing||
+    !['KeyE','KeyH'].includes(event.code)||$('app').hidden||!$('dashboard').hidden||!$('quiz').hidden||document.querySelector('dialog[open]'))return;
+  event.preventDefault();
+  const view=event.code==='KeyE'?'examples':'history';
+  switchResourceView(view);
+  setResources(true);
+  $('filter').focus({preventScroll:true});
+});
+const grip=$('drawer-grip');
+function resizeDrawer(width){
+  const size=Math.round(Math.max(360,Math.min(innerWidth*.55,width)));
+  $('app').style.setProperty('--drawer-width',size+'px');
+  grip.setAttribute('aria-valuenow',size);
+}
+grip.onpointerdown=e=>{
+  if(e.button!==0)return;
+  grip.setPointerCapture(e.pointerId);
+  drawerPanel.classList.add('resizing');
+  hidePeek();
+};
+grip.onpointermove=e=>{
+  if(grip.hasPointerCapture(e.pointerId))resizeDrawer(e.clientX-drawerPanel.getBoundingClientRect().left);
+};
+grip.onlostpointercapture=()=>drawerPanel.classList.remove('resizing');
+grip.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+  e.preventDefault();
+  resizeDrawer(drawerPanel.offsetWidth+(e.key==='ArrowLeft'?-24:24));
+};
+grip.ondblclick=()=>$('app').style.removeProperty('--drawer-width');
+const bookmarks=document.querySelector('.navigation-bookmark');
+bookmarks.onpointermove=e=>{
+  const button=e.target.closest('button');
+  if(!button||!glassMotion.matches)return;
+  const box=button.getBoundingClientRect();
+  button.style.setProperty('--shine',(e.clientY-box.top)+'px');
+  if(!navFrame)navFrame=requestAnimationFrame(moveNavEffects);
+  navPoint={x:e.clientX,y:e.clientY};
+};
