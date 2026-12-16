@@ -2002,9 +2002,111 @@ for(const menu of document.querySelectorAll('[data-feature]')){
 
 const quizPanel=$('quiz-panel');
 let quizRun=0;
+// 심볼의 곡선을 따라 느리게 출발하고 오른쪽 위로 가속하는 배경 별빛.
+function quizStarlight(){
+  let frame;
+  const timers=[];
+  const active=new Map();
+  function margins(){
+    const p=quizPanel.getBoundingClientRect();
+    const edge=Math.max(0,$('navigation').getBoundingClientRect().right);
+    return {
+      left:[edge,0,p.left-edge,innerHeight],
+      right:[p.right,0,innerWidth-p.right,innerHeight],
+      top:[Math.max(edge,p.left),0,p.width,p.top],
+      bottom:[Math.max(edge,p.left),p.bottom,p.width,innerHeight-p.bottom]
+    };
+  }
+  function fit(){
+    if(!active.size)return;
+    const areas=margins();
+    for(const [sky,side] of active){
+      const [x,y,w,h]=areas[side];
+      sky.style.left=x+3+'px';sky.style.top=y+3+'px';
+      sky.style.width=Math.max(0,w-6)+'px';sky.style.height=Math.max(0,h-6)+'px';
+    }
+    frame=requestAnimationFrame(fit);
+  }
+  function shoot(slot){
+    if(!document.hidden&&active.size<3){
+      const areas=margins();
+      const sides=Object.keys(areas).filter(k=>areas[k][2]>=30&&areas[k][3]>=30);
+      const occupied=new Set(active.values());
+      const free=sides.filter(side=>!occupied.has(side));
+      const pool=free.length?free:sides;
+      if(pool.length){
+        const side=pool[Math.floor(Math.random()*pool.length)];
+        const [,,w,h]=areas[side];
+        launch(side,w-6,h-6);
+      }
+      cancelAnimationFrame(frame);fit();
+    }
+    timers[slot]=setTimeout(shoot,1150+Math.random()**1.5*3600,slot);
+  }
+  function launch(side,w,h){
+    const sky=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    sky.classList.add('quiz-starlight');
+    sky.setAttribute('aria-hidden','true');
+    sky.dataset.side=side;
+    active.set(sky,side);
+    $('quiz').prepend(sky);
+    const horizontal=side==='top'||side==='bottom';
+    const x=w*(.06+Math.random()*.55),y=h*(horizontal ? .5+Math.random()*.32 : .23+Math.random()*.68);
+    const dx=(w-x)*.94,dy=y+40;
+    const path=document.createElementNS(sky.namespaceURI,'path');
+    path.setAttribute('d',`M${x} ${y} c${dx*.48} ${dy*.12} ${dx*.78} ${-dy*.25} ${dx} ${-dy}`);
+    const length=path.getTotalLength();
+    const frames=Array.from({length:61},(_,i)=>{
+      const t=i/60,d=length*t*(.2+.8*t),p=path.getPointAtLength(d);
+      return {offset:t,d,p,opacity:Math.min(1,t*8)};
+    });
+    const duration=650+Math.min(430,length*.55);
+    for(const [width,alpha,tail] of [[2,.07,150],[1,.22,90],[1,.67,35]]){
+      const streak=path.cloneNode();
+      streak.setAttribute('stroke-width',width);
+      streak.setAttribute('stroke-opacity',alpha);
+      streak.setAttribute('stroke-dasharray',tail+' '+(length+tail));
+      sky.append(streak);
+      streak.animate(frames.map(({offset,d,opacity})=>({offset,opacity,strokeDashoffset:(tail-d)+'px'})),{duration});
+    }
+    const star=document.createElementNS(sky.namespaceURI,'circle');
+    const flare=document.createElementNS(sky.namespaceURI,'g');
+    star.setAttribute('r','2.8');
+    const rays=document.createElementNS(sky.namespaceURI,'path');
+    rays.setAttribute('class','quiz-flare');
+    rays.setAttribute('d','M0 -17 Q1 -1 12 0 Q1 1 0 17 Q-1 1 -12 0 Q-1 -1 0 -17');
+    flare.append(star,rays);sky.append(flare);
+    rays.animate(frames.map(({offset:t})=>({
+      offset:t,transform:`rotate(${-18+t*52}deg) scale(${.57+.68*Math.sin(t*11)**4})`,
+      opacity:.65+.35*Math.sin(t*11)**2
+    })),{duration});
+    for(let i=0;i<18;i++){
+      const t=.12+i*.04,p=frames[Math.round(t*60)].p;
+      const dust=document.createElementNS(sky.namespaceURI,'circle');
+      dust.setAttribute('r',String(.55+Math.random()*.85));
+      dust.setAttribute('cx',p.x);dust.setAttribute('cy',p.y);
+      sky.append(dust);
+      dust.animate([{opacity:0},{opacity:1,offset:.18},
+        {opacity:0,transform:`translate(${(Math.random()-.55)*38}px,${6+Math.random()*14}px)`}],
+        {duration:Math.min(310,(1-t)*duration),delay:t*duration,fill:'both'});
+    }
+    flare.animate(frames.map(({offset,p,opacity})=>({offset,opacity,transform:`translate(${p.x}px,${p.y}px)`})),{duration}).onfinish=()=>{active.delete(sky);sky.remove();};
+  }
+  for(let slot=0;slot<3;slot++){
+    timers[slot]=setTimeout(shoot,100+Math.random()*300+slot*(350+Math.random()*650),slot);
+  }
+  return ()=>{
+    timers.forEach(id=>clearTimeout(id));
+    cancelAnimationFrame(frame);
+    for(const sky of active.keys())sky.remove();
+    active.clear();
+  };
+}
+let stopQuizLight;
 function closeQuiz(){
   if($('quiz').hidden)return;
   quizRun++;
+  stopQuizLight?.();
   $('quiz').hidden=true;
   $('app').classList.remove('quiz-open');
   $('quiz-open').classList.remove('active');
@@ -2111,6 +2213,7 @@ function openQuizView(id){
   setResources(false);
   $('app').classList.add('quiz-open');
   $('quiz').hidden=false;
+  stopQuizLight?.();stopQuizLight=quizStarlight();
   document.querySelectorAll('[data-feature]').forEach(el=>el.classList.remove('active'));
   $(id).classList.add('active');
   requestAnimationFrame(updateNavLens);
