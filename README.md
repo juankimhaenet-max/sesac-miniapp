@@ -410,3 +410,4 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | 퀴즈 별빛 등장 간격 분리 | web/app.js | 별마다 독립적인 무작위 타이머로 최대 3개까지 표시 |
 | 2026-12-16 | 화면별 우클릭 메뉴와 모바일 길게 누르기 | web/context.js, web/index.html, web/app.js, web/app.css, web/study.js, web/study.css, web_server.py, test_web.py, deployment/prepare.py | 대상별 빠른 작업, 키보드 조작과 하위 메뉴, 퀴즈 채점 전 제한, 폴더 편집 제한 및 기록 고정 연동 |
 | 2026-12-16 | 고양이 원본 이미지 교체 | web/study-art.png, assets/instep-splash.gif, web/study.css, web/splash.js, web/app.css | 화살표 얼굴이 포함된 배너와 50프레임 오비탈 GIF로 교체하고 얼굴 덧씌우기 제거 |
+| 2026-12-16 | 이어서 학습 배너에 드리미나 원화를 참고한 고양이 아바타 추가 | web/study.js, web/study.css, web/study-pet.js, web/index.html, deployment/prepare.py | 불규칙한 산책과 휴식, 포인터 반응, 단원 완료 후 축하 동작 적용 |

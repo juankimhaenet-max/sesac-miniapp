@@ -275,3 +275,12 @@ body:has(#study.sp-focus) :is(#navigation,#presence-count,#feedback-open),.sp-fo
  #study .sp-desktop[data-view=rows] button.sp-card{min-height:92px;padding:30px 12px 8px}
  #study .sp-desktop[data-view=rows] .sp-folder-card{flex-wrap:wrap}
 }
+
+#study .sp-hero:has(.sp-cat.live){padding-right:54%}
+#study .sp-hero .sp-cat.live{inset:0 0 0 auto;transform:none;width:53%;height:100%;aspect-ratio:auto;background:none;mask-image:none;opacity:1;z-index:0;overflow:hidden;pointer-events:auto}
+.sp-cat.live canvas{display:block;width:100%;height:100%;pointer-events:none}
+#study .sp-hero .sp-cat button.sp-pet{position:absolute;margin:0;padding:0;min-width:0;min-height:0;background:none;border:none;box-shadow:none;transition:none;transform:none;cursor:pointer}
+@media(max-width:650px){
+ #study .sp-hero:has(.sp-cat.live){padding:14px 16px 132px}
+ #study .sp-hero .sp-cat.live{inset:auto 0 0;width:100%;height:128px}
+}

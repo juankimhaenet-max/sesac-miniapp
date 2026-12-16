@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
   const root=$('study'), menu=$('study-open'), e=element;
-  let session=null;
+  let session=null,celebrate=false;
   window.studyMenu=target=>session?.menu?.(target);
   const live=s=>s===session&&!root.hidden;
   const post=(path,data={})=>api('/api/study/'+path,data);
@@ -115,6 +115,7 @@
         if(u)chapter.textContent=String(u.idx).padStart(2,'0')+'　'+u.title;
       }).catch(()=>{});
     }
+    s.dispose=window.studyPet?.(hero,celebrate);celebrate=false;
     tools.append(e('h2','','학습 프로젝트  '+projects.length),search,sort);
     list.classList.add('sp-desktop');
     const folders = box('sp-folders sp-path');
@@ -618,7 +619,7 @@
           items.unshift(['이 단원 열기',()=>choose(s,unit)],
             [u.done?'완료 취소':'완료 표시',async()=>{
               const done=!u.done;
-              await call(s,'progress',{idx:unit,done});u.done=done;
+              await call(s,'progress',{idx:unit,done});u.done=done;if(done)celebrate=true;
               if(live(s)){toc(s);if(s.idx===unit)complete.textContent=done?'✓ 완료 취소':'완료 표시';}
             },'check'],
             [s.reviews?.some(r=>r.unit===unit&&r.marked)?'복습 표시 해제':'복습 표시',()=>choose(s,unit,'mark'),'star'],
@@ -843,7 +844,7 @@
     const active=()=>live(s)&&idx===s.idx;
     const done=async()=>{
       const next=!u.done;
-      await call(s,'progress',{idx,done:next});
+      await call(s,'progress',{idx,done:next});if(next)celebrate=true;
       u.done=next;
       if(active())s.controls.children[1].textContent=next?'✓ 완료 취소':'완료 표시';
       toc(s);
