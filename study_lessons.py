@@ -87,7 +87,7 @@ def public(unit):
 
 
 def handle(store,pid,idx,action,data):
-    require(action in ("lesson","ask","quiz","answer"))
+    require(action in ("lesson","ask","quiz","answer","dashboard","review-mark"))
     unit = store.load(idx)
     if unit["version"] != VERSION:
         unit.update(lesson=None,quiz=None,attempts=[],chat=[])
@@ -95,6 +95,11 @@ def handle(store,pid,idx,action,data):
         return public(unit)
     if action != "lesson":
         require(unit.get("lesson"))
+    if action in ("dashboard","review-mark"):
+        require(type(data.get("saved")) is bool)
+        prefix = "studycard" if action == "dashboard" else "studymark"
+        store.cloud.save_workspace(f"{prefix}_{pid}_{idx}", "v1", {"saved": data["saved"]})
+        return {"saved": data["saved"]}
     if action == "ask":
         question = label(data.get("question"),1200)
     if action == "answer":

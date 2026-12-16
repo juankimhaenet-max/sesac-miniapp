@@ -571,7 +571,7 @@ def create_app(config=None):
         mode, subject = data.get("mode", "auto"), data.get("subject", "all")
         count, difficulty = data.get("count", 5), data.get("difficulty", "mixed")
         reaction = data.get("reaction", "")
-        if subject != "all":
+        if subject not in ("all", "study"):
             feature(subject)
         if (mode not in ("auto", "wrong", "due") or type(count) is not int or count not in (3, 5, 10)
                 or difficulty not in ("basic", "mixed", "applied")
@@ -588,7 +588,11 @@ def create_app(config=None):
             misses = {**misses, keys[0]: entry["question"]}
             review = {**review, keys[0]: {"code": entry.get("code", "")}}
         try:
-            questions = quiz.create(cloud, misses, subject, count, selected=keys, mode=mode,
+            if subject == "study":
+                from study_api import study_quiz
+                questions = study_quiz(cloud, data.get("project"), count, mode, data.get("unit"))
+            else:
+                questions = quiz.create(cloud, misses, subject, count, selected=keys, mode=mode,
                                     reaction=reaction, difficulty=difficulty, review=review)
         except ValueError:
             return jsonify(error="출제할 기록이 없거나 검토를 통과하지 못했어요. 조건을 바꿔 주세요."), 422
@@ -601,6 +605,8 @@ def create_app(config=None):
             comparison = None
             if not keys:
                 prefs = dict(subject=subject, mode=mode, count=count, reaction=reaction, difficulty=difficulty)
+                if subject == "study":
+                    prefs["project"] = data.get("project") or ""
                 cloud.save_workspace("quiz_preferences", "v1", prefs)
                 comparison = "score_" + sha256(json.dumps([prefs,len(questions)], sort_keys=True).encode()).hexdigest()
             cloud.save_workspace("quiz_round", "v1", dict(token=token, questions=questions, comparison=comparison,
@@ -657,7 +663,7 @@ def create_app(config=None):
                 "graduated": bool(state.get("graduated") and not (previous or {}).get("graduated"))}
 
     def quiz_log_entry(question, choice, now=None, origin="auto"):
-        fields = ("feature", "question", "code", "options", "correct", "reasons")
+        fields = ("feature", "question", "code", "options", "correct", "reasons", "project", "project_id", "unit", "page")
         entry = {key: question[key] for key in fields if key in question}
         entry.update(key=question["key"], origin=origin, choice=choice, answered=(now or datetime.now(timezone.utc)).isoformat(),
                      result="correct" if choice == question["correct"] else "wrong")

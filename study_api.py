@@ -8,6 +8,11 @@ from study_store import PROJECTS, UNITS, StudyStore, StudyError, require, label
 
 
 def register_study(app, protected):
+    @app.get("/api/study/activity")
+    @protected
+    def activity():
+        return jsonify(study_activity(storage.get()))
+
     @app.route("/api/study/folders", methods=["GET", "POST"])
     @protected
     def folders():
@@ -29,8 +34,13 @@ def register_study(app, protected):
             require(len({name.casefold() for name in names.values()}) == len(names))
             for project_id, folder_id in placements.items():
                 require(str(UUID(project_id)) == project_id and isinstance(folder_id, str) and folder_id in names)
+            order = data.get("order", [])
+            require(isinstance(order, list) and len(order) <= 1000)
+            for project_id in order:
+                require(isinstance(project_id, str) and str(UUID(project_id)) == project_id)
+            require(len(set(order)) == len(order))
             state = {"folders": [{"id": key, "name": value} for key, value in names.items()],
-                     "placements": placements}
+                     "placements": placements, "order": order}
             cloud.save_workspace("study_folders", "v1", state)
             return jsonify(state)
         except (StudyError, ValueError):
@@ -143,3 +153,93 @@ def index(project,data):
     idx = data.get("idx")
     require(type(idx) is int and 1 <= idx <= project["total"])
     return idx
+
+
+def learning_units(cloud):
+    """Read existing PDF activity from the owner's underlying stores."""
+    states = {}
+    for offset in range(0, 100000, 200):
+        rows = cloud.request("GET", "learning_workspaces", {
+            "feature": "like.study.*", "select": "feature,state",
+            "order": "feature.asc", "limit": 200, "offset": offset})
+        states.update((row["feature"], row["state"]) for row in rows)
+        if len(rows) < 200:
+            break
+    from study_catalogue import book_units, key
+    for pid, project in BOOKS.items():
+        for unit in book_units(pid):
+            saved = states.get(key(pid, unit["idx"]))
+            current = states.get(key(pid, 0), {}).get("current_unit")
+            if saved or current == unit["idx"]:
+                yield project, {**unit, **(saved or {})}
+    try:
+        projects = cloud.request("GET", PROJECTS, {"status": "eq.ready", "order": "id"})
+        for project in projects:
+            for unit in cloud.request("GET", UNITS, {"id": "eq."+project["id"], "order": "idx"}):
+                if unit.get("lesson"):
+                    yield project, unit
+    except CloudStoreError:
+        return
+
+
+def study_questions(project, unit):
+    from hashlib import sha256
+    for i, question in enumerate(unit.get("quiz") or []):
+        yield {**question, "feature": "study", "code": "",
+               "key": sha256(f"{project['id']}:{unit['idx']}:{i}".encode()).hexdigest(),
+               "project": project["title"], "project_id": project["id"], "unit": unit["idx"],
+               "reasons": [question["reason"] if j == question["correct"] else "" for j in range(4)]}
+
+
+def study_quiz(cloud, project_id, count, mode, unit_idx=None):
+    from study_lessons import build_quiz
+    questions = []
+    for project, unit in learning_units(cloud):
+        if (project_id and project["id"] != project_id) or (unit_idx is not None and unit["idx"] != unit_idx):
+            continue
+        if mode == "wrong":
+            attempts = unit.get("attempts") or []
+            if attempts:
+                questions.extend(q for q, result in zip(study_questions(project, unit), attempts[-1]["results"])
+                                 if result["choice"] != result["correct"])
+        elif mode == "auto" and unit.get("lesson"):
+            if not unit.get("quiz"):
+                unit = {**unit, "quiz": build_quiz(unit)}
+            questions.extend(study_questions(project, unit))
+        if len(questions) >= count:
+            break
+    if not questions:
+        raise ValueError()
+    return questions[:count]
+
+
+def study_activity(cloud):
+    cards, logs, projects, review = [], [], {}, []
+    visibility = {r["feature"]:r["state"]["saved"] for r in cloud.request(
+        "GET", "learning_workspaces", {"feature":"like.studycard_*","select":"feature,state"})}
+    marks = {r["feature"] for r in cloud.request("GET", "learning_workspaces", {
+        "feature":"like.studymark_*", "select":"feature,state"}) if r["state"].get("saved")}
+    for project, unit in learning_units(cloud):
+        projects[project["id"]] = project["title"]
+        attempts = unit.get("attempts") or []
+        visible = visibility.get(f"studycard_{project['id']}_{unit['idx']}", bool(attempts))
+        latest = attempts[-1] if attempts else None
+        wrong = bool(latest and any(r["choice"] != r["correct"] for r in latest["results"]))
+        marked = f"studymark_{project['id']}_{unit['idx']}" in marks
+        if wrong or marked:
+            review.append(dict(project=project["title"], project_id=project["id"],
+                               unit=unit["idx"], title=unit["title"], wrong=wrong, marked=marked))
+        concepts = (unit.get("lesson") or {}).get("concepts", [])
+        summary = "\n".join(c["title"] + " · " + c["text"] for c in concepts)
+        if visible:
+            cards.append(dict(project=project["title"], project_id=project["id"], unit=unit["idx"],
+                          title=unit["title"], summary=summary,
+                          score=sum(r["choice"]==r["correct"] for r in latest["results"]) if latest else None,
+                          total=len(latest["results"]) if latest else None))
+        questions = list(study_questions(project, unit))
+        for attempt in attempts:
+            for q, result in zip(questions, attempt["results"]):
+                logs.append({**q, "id": "study_" + q["key"] + attempt["date"],
+                             "origin": "study", "answered": attempt["date"], "choice": result["choice"],
+                             "result": "correct" if result["choice"] == result["correct"] else "wrong"})
+    return dict(cards=cards, logs=logs, projects=projects, review=review)

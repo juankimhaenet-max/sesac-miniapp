@@ -143,9 +143,48 @@ class FolderTests(Base):
                 CloudStore, "load_workspace", autospec=True,
                 side_effect=lambda cloud, key, version: saved.get(cloud.owner)):
             state = {"folders": [{"id": folder_id, "name": "AI 기초"}],
-                     "placements": {self.pid: folder_id}}
+                     "placements": {self.pid: folder_id, "22222222-2222-4222-8222-222222222222": folder_id},
+                     "order": [self.pid]}
             self.assertEqual(self.post("folders", **state).status_code, 200)
             self.assertEqual(self.client.get("/api/study/folders").json, state)
             self.login("bob")
             self.assertEqual(self.client.get("/api/study/folders").json["placements"], {})
             self.assertEqual(self.post("folders", folders=[], placements=state["placements"]).status_code, 400)
+
+
+class StudyIntegrationTests(Base):
+    def test_previous_attempts_and_project_scope(self):
+        projects = [{"id": self.pid, "title": "첫 교재"},
+                    {"id": "22222222-2222-4222-8222-222222222222", "title": "두 번째 교재"}]
+        attempt = {"date": "2026-12-16T00:00:00Z", "results": [{"choice": 1, "correct": 0}]}
+        units = [(project, dict(idx=1, title=project["title"], lesson=LESSON,
+                               quiz=[dict(QUESTION, question=project["title"])], attempts=[attempt]))
+                 for project in projects]
+        with patch("study_api.learning_units", return_value=units), patch.object(
+                CloudStore, "request", return_value=[]), patch.object(
+                CloudStore, "load_workspace", return_value=None), patch.object(CloudStore, "save_workspace") as save:
+            activity = self.client.get("/api/study/activity").json
+            self.assertEqual(len(activity["cards"]), 2)
+            self.assertEqual(len(activity["review"]), 2)
+            self.assertTrue(all(unit["wrong"] for unit in activity["review"]))
+            self.assertTrue(all(log["feature"] == "study" for log in activity["logs"]))
+            reply = self.client.post("/api/quiz/start",
+                json={"subject": "study", "project": projects[1]["id"], "count": 3},
+                headers={"X-CSRF-Token": "csrf"})
+            self.assertEqual(reply.status_code, 200)
+            self.assertEqual([q["question"] for q in reply.json["questions"]], ["두 번째 교재"])
+            self.assertNotIn("correct", reply.json["questions"][0])
+            self.assertEqual(save.call_args.args[2]["questions"][0]["project_id"], projects[1]["id"])
+
+
+    def test_manually_marked_unit_without_attempts(self):
+        project = dict(id=self.pid,title="첫 교재")
+        unit = dict(idx=1,title="첫 단원",lesson=LESSON)
+        mark = {"feature":f"studymark_{self.pid}_1","state":{"saved":True}}
+        with patch("study_api.learning_units", return_value=[(project,unit)]), patch.object(
+                CloudStore,"request",side_effect=[[],[mark]]):
+            activity = self.client.get("/api/study/activity").json
+        self.assertEqual(activity["review"], [
+            dict(project="첫 교재",project_id=self.pid,unit=1,title="첫 단원",wrong=False,marked=True)
+        ])
+        self.assertEqual(activity["logs"], [])

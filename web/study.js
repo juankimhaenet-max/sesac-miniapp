@@ -97,9 +97,82 @@
       }).catch(()=>{});
     }
     tools.append(e('h2','','학습 프로젝트  '+projects.length),search,sort);
-    const folders = box('sp-folders');
+    list.classList.add('sp-desktop');
+    const folders = box('sp-folders sp-path');
     tools.after(folders);
     let folderState;
+    let editing=false;
+    const selectedProjects=new Set();
+    let draggedProjects=[];
+    const batch=box('sp-folders');
+    folders.after(batch);
+    const reviewPanel=box('sp-panel sp-review-list');
+    reviewPanel.hidden=true;
+    list.before(reviewPanel);
+
+    async function showReview(button){
+      if(!reviewPanel.hidden){reviewPanel.hidden=true;button.setAttribute('aria-expanded','false');return;}
+      const {review}=await api('/api/study/activity');
+      if(!live(s))return;
+      reviewPanel.replaceChildren(e('h3','','복습할 단원'));
+      for(const unit of review){
+        const reasons=[unit.wrong?'최근 오답':'',unit.marked?'직접 표시':''].filter(Boolean).join(' · ');
+        reviewPanel.append(btn(unit.project+' / '+unit.title+' · '+reasons,()=>openBook(unit.project_id,false,unit.unit)));
+      }
+      if(!review.length)reviewPanel.append(e('p','','복습할 단원이 없어요.'));
+      reviewPanel.hidden=false;
+      button.setAttribute('aria-expanded','true');
+    }
+
+    batch.classList.add('sp-selection');
+    function renderBatch(){
+      batch.replaceChildren();
+      if(!editing)return;
+      const selected=selectedProjects.size;
+      const tiles=[...list.querySelectorAll('.sp-draggable')];
+      batch.append(e('strong','',selected+'개 선택'),btn(selected?'선택 해제':'모두 선택',()=>{
+        selectedProjects.clear();
+        if(!selected)tiles.forEach(tile=>selectedProjects.add(tile.dataset.id));
+        renderCards();
+      }));
+      if(!selected)return;
+      if(selected===1){
+        const id=[...selectedProjects][0];
+        const index=tiles.findIndex(tile=>tile.dataset.id===id);
+        if(index>=0){
+          for(const [offset,label] of [[-1,'↑ 앞으로'],[1,'↓ 뒤로']]){
+            const other=tiles[index+offset];
+            const step=btn(label,()=>saveFolders(next=>{
+              const ids=manualIds(),a=ids.indexOf(id),b=ids.indexOf(other.dataset.id);
+              [ids[a],ids[b]]=[ids[b],ids[a]];
+              next.order=ids;
+            }));
+            step.disabled=!other;
+            batch.append(step);
+          }
+        }
+      }
+      const move=e('select');
+      move.setAttribute('aria-label','이동할 폴더');
+      move.add(new Option('폴더 선택',''));
+      move.add(new Option('폴더에서 꺼내기','outside'));
+      for(const folder of folderState.folders)move.add(new Option(folder.name,folder.id));
+      const apply=btn('이동',()=>saveFolders(next=>{
+        for(const id of selectedProjects){
+          if(move.value==='outside')delete next.placements[id];
+          else next.placements[id]=move.value;
+        }
+      },()=>{
+        selectedFolder=move.value==='outside'?'*':move.value;
+        selectedProjects.clear();
+        search.value='';
+      }),'sp-white');
+      apply.disabled=true;
+      move.onchange=()=>{apply.disabled=!move.value;};
+      batch.append(move,apply);
+    }
+
+    sort.add(new Option('사용자 지정순','manual'));
     let selectedFolder = '*';
     let savingFolders = false;
     try{
@@ -108,8 +181,34 @@
       folders.append(e('p','sp-warning',err.message),btn('다시 시도',library));
     }
     if(!live(s))return;
+    if(folderState?.order?.length)sort.value='manual';
+    const reviewButton=btn('복습할 단원',showReview);
+    reviewButton.setAttribute('aria-expanded','false');
+    tools.append(reviewButton);
+    if(folderState){
+      const edit=btn('',()=>{
+        editing=!editing;
+        if(!editing)selectedProjects.clear();
+        finish.hidden=!editing;
+        edit.setAttribute('aria-pressed',String(editing));
+        sort.disabled=editing;
+        if(editing)sort.value='manual';
+        renderFolders();
+        renderCards();
+      });
+      edit.setAttribute('aria-pressed','false');
+      edit.append($('dash-edit').querySelector('svg').cloneNode(true));
+      edit.classList.add('sp-pencil');
+      edit.setAttribute('aria-label','교재 편집');
+      const finish=btn('완료',()=>edit.click(),'sp-white');
+      finish.hidden=true;
+      tools.append(edit,finish);
+      root.onkeydown=event=>{
+        if(event.key==='Escape'&&editing)edit.click();
+      };
+    }
 
-    async function saveFolders(change){
+    async function saveFolders(change,afterSave){
       if(savingFolders)return;
       savingFolders=true;
       try{
@@ -117,53 +216,126 @@
         change(next);
         folderState=await post('folders',next);
         if(!live(s))return;
+        afterSave?.();
         if(selectedFolder && selectedFolder!=='*' && !folderState.folders.some(f=>f.id===selectedFolder))selectedFolder='*';
         renderFolders();
         renderCards();
       }finally{savingFolders=false;}
     }
 
+    function navigateFolder(id){
+      selectedFolder=id;
+      selectedProjects.clear();
+      search.value='';
+      renderFolders();
+      renderCards();
+    }
+
+    function desktopItem(button,open){
+      button.onclick=event=>{
+        if(event.detail===0||event.pointerType==='touch'||matchMedia('(pointer:coarse)').matches){
+          open();
+          return;
+        }
+        list.querySelector('.selected')?.classList.remove('selected');
+        button.classList.add('selected');
+      };
+      button.ondblclick=open;
+    }
+
+    function dropTarget(target,id){
+      target.ondragover=event=>{
+        if(!draggedProjects.length)return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect='move';
+        target.classList.add('sp-drop-target');
+      };
+      target.ondragleave=event=>{
+        if(!target.contains(event.relatedTarget))target.classList.remove('sp-drop-target');
+      };
+      target.ondrop=async event=>{
+        if(!draggedProjects.length)return;
+        event.preventDefault();
+        target.classList.remove('sp-drop-target');
+        const ids=draggedProjects;
+        draggedProjects=[];
+        try{
+          await saveFolders(next=>{
+            for(const key of ids){
+              if(id)next.placements[key]=id;
+              else delete next.placements[key];
+            }
+          },()=>{selectedProjects.clear();toast(ids.length+'개 교재를 이동했어요.');});
+        }catch(err){toast(err.message);}
+      };
+    }
+
     function renderFolders(){
       if(!folderState)return;
       folders.replaceChildren();
-      const choices=[{id:'*',name:'전체'},{id:'',name:'분류 안 됨'},...folderState.folders];
-      for(const folder of choices){
-        const tab=btn(folder.name,()=>{
-          selectedFolder=folder.id;
-          renderFolders();
-          renderCards();
-        },folder.id===selectedFolder?'selected':'');
-        tab.setAttribute('aria-pressed',String(folder.id===selectedFolder));
-        folders.append(tab);
-      }
-      folders.append(btn('＋ 새 폴더',async()=>{
-        const name=prompt('폴더 이름')?.trim();
-        if(name)await saveFolders(next=>next.folders.push({id:crypto.randomUUID(),name}));
-      }));
       const active=folderState.folders.find(f=>f.id===selectedFolder);
-      if(!active)return;
+      if(!active){
+        folders.append(btn('＋ 새 폴더',async()=>{
+          const name=prompt('폴더 이름')?.trim();
+          if(name)await saveFolders(next=>next.folders.push({id:crypto.randomUUID(),name}));
+        }));
+        return;
+      }
+      const up=btn('‹ 학습 프로젝트',()=>navigateFolder('*'));
+      dropTarget(up,'');
+      folders.append(up,e('strong','',active.name));
       folders.append(btn('이름 변경',async()=>{
         const name=prompt('폴더 이름',active.name)?.trim();
         if(name)await saveFolders(next=>{next.folders.find(f=>f.id===active.id).name=name;});
       }),btn('폴더 삭제',async()=>{
-        if(!confirm('폴더를 삭제할까요? 프로젝트는 분류 안 됨으로 이동합니다.'))return;
+        if(!confirm('폴더를 삭제할까요? 교재는 상위 목록으로 이동합니다.'))return;
         await saveFolders(next=>{
           next.folders=next.folders.filter(f=>f.id!==active.id);
           for(const id of Object.keys(next.placements))if(next.placements[id]===active.id)delete next.placements[id];
-        });
+        },()=>{selectedFolder='*';search.value='';selectedProjects.clear();});
       }));
     }
+
+    function drawDirectories(query){
+      if(selectedFolder!=='*'||!folderState)return;
+      for(const folder of folderState.folders){
+        if(!folder.name.toLowerCase().includes(query))continue;
+        const books=projects.filter(p=>folderState.placements[p.id]===folder.id);
+        const done=books.reduce((sum,p)=>sum+p.completed,0);
+        const total=books.reduce((sum,p)=>sum+p.total,0);
+        const tab=e('button','sp-folder-card');
+        tab.append(box('sp-folder-icon'),e('strong','',folder.name),
+          e('small','',books.length+'개 교재 · '+done+' / '+total+' 단원'));
+        if(total)tab.append(meter(done,total));
+        desktopItem(tab,()=>navigateFolder(folder.id));
+        dropTarget(tab,folder.id);
+        list.append(tab);
+      }
+    }
+    function manualIds(){
+      const known=new Set(projects.map(p=>p.id));
+      return [...new Set([...(folderState?.order||[]).filter(id=>known.has(id)),...known])];
+    }
+
     function renderCards(){
       list.replaceChildren();
+      const query=search.value.trim().toLowerCase();
+      drawDirectories(query);
       const shown=projects.filter(p=>{
         const folder=folderState?.placements[p.id]||'';
-        return (selectedFolder==='*'||selectedFolder===folder)&&p.title.toLowerCase().includes(search.value.trim().toLowerCase());
+        return (selectedFolder==='*'?(!folder||!!query):selectedFolder===folder)&&p.title.toLowerCase().includes(query);
       });
       if(sort.value==='name')shown.sort((a,b)=>a.title.localeCompare(b.title,'ko'));
       if(sort.value==='done')shown.sort((a,b)=>b.completed/b.total-a.completed/a.total);
-      for(const p of shown){
+      if(sort.value==='manual'){
+        const rank=new Map(manualIds().map((id,index)=>[id,index]));
+        shown.sort((a,b)=>rank.get(a.id)-rank.get(b.id));
+      }
+      for(const [index,p] of shown.entries()){
         const ready=p.status==='ready';
         const card=btn('',()=>ready?openBook(p.id):p.status==='draft'?pick():remove(),'sp-card');
+        const openCard=card.onclick;
+        desktopItem(card,()=>openCard());
         card.append(e('strong','',p.title),e('span','',ready?
           p.completed+' / '+p.total+' 단원':p.status==='draft'?'같은 PDF로 가져오기 재개':'삭제 재시도'),meter(p.completed,p.total));
         async function remove(){
@@ -174,16 +346,17 @@
         const actions=e('details','sp-actions'),more=e('summary','','•••');
         more.setAttribute('aria-label','프로젝트 관리');
         const panel=box('sp-panel');
-        if(folderState?.folders.length){
+        if(!editing&&folderState?.folders.length){
           const move=e('select');
           move.setAttribute('aria-label',p.title+' 이동할 폴더');
-          move.add(new Option('분류 안 됨',''));
+          move.add(new Option('폴더에서 꺼내기',''));
           for(const folder of folderState.folders)move.add(new Option(folder.name,folder.id));
           move.value=folderState.placements[p.id]||'';
-          panel.append(move,btn('폴더로 이동',()=>saveFolders(next=>{
+          const moveButton=btn('폴더로 이동',()=>saveFolders(next=>{
             if(move.value)next.placements[p.id]=move.value;
             else delete next.placements[p.id];
-          })));
+          }));
+          panel.append(move,moveButton);
         }
         if(ready&&!p.default)panel.append(btn('이름 변경',async()=>{
           const title=prompt('프로젝트 이름',p.title)?.trim();
@@ -194,10 +367,70 @@
         actions.ontoggle=()=>{if(actions.open)list.querySelectorAll('details').forEach(el=>{if(el!==actions)el.open=false;});};
         const tile=box('sp-tile',card);
         if(p.default)tile.append(e('small','sp-default','기본 교재'));
-        if(panel.childElementCount)tile.append(actions);
+        if(folderState){
+          tile.draggable=true;
+          if(editing)tile.classList.add('sp-draggable');
+          tile.ondragstart=event=>{
+            if(savingFolders||event.target.closest('.sp-edit-controls')){
+              event.preventDefault();
+              return;
+            }
+            draggedProjects=selectedProjects.has(p.id)?[...selectedProjects]:[p.id];
+            event.dataTransfer.effectAllowed='move';
+            event.dataTransfer.setData('text/plain',p.title);
+          };
+          tile.ondragend=()=>{
+            draggedProjects=[];
+            root.querySelectorAll('.sp-drop-target,.sp-insert').forEach(target=>target.classList.remove('sp-drop-target','sp-insert'));
+          };
+        }
+        if(editing){
+          card.onclick=null;card.ondblclick=null;
+          card.disabled=true;
+          const controls=box('sp-edit-controls');
+          const pickerLabel=e('label'),check=e('input');
+          check.type='checkbox';
+          check.checked=selectedProjects.has(p.id);
+          check.setAttribute('aria-label',p.title+' 선택');
+          check.onchange=()=>{
+            if(check.checked)selectedProjects.add(p.id);
+            else selectedProjects.delete(p.id);
+            renderBatch();
+            tile.tabIndex=-1;tile.focus({preventScroll:true});
+          };
+          pickerLabel.append(check);
+          controls.append(pickerLabel);
+          tile.dataset.id=p.id;
+          tile.onclick=event=>{
+            if(!event.target.closest('.sp-edit-controls'))check.click();
+          };
+          tile.ondragover=event=>{
+            if(draggedProjects.length===1&&draggedProjects[0]!==p.id){
+              event.preventDefault();
+              tile.classList.add('sp-insert');
+            }
+          };
+          tile.ondragleave=()=>tile.classList.remove('sp-insert');
+          tile.ondrop=async event=>{
+            event.preventDefault();
+            tile.classList.remove('sp-insert');
+            const [source]=draggedProjects;
+            if(draggedProjects.length!==1||source===p.id)return;
+            try{
+              await saveFolders(next=>{
+                const ids=manualIds(),target=ids.indexOf(p.id);
+                ids.splice(ids.indexOf(source),1);
+                ids.splice(target,0,source);
+                next.order=ids;
+              });
+            }catch(err){toast(err.message);}
+          };
+          tile.append(controls);
+        }else if(panel.childElementCount)tile.append(actions);
         list.append(tile);
       }
-      if(!shown.length&&projects.length)list.append(e('p','',search.value.trim()?'검색 결과가 없어요.':'이 목록에 프로젝트가 없어요.'));
+      renderBatch();
+      if(!list.childElementCount&&projects.length)list.append(e('p','',search.value.trim()?'검색 결과가 없어요.':'이 목록에 프로젝트가 없어요.'));
     }
     search.oninput=sort.onchange=renderCards;renderFolders();renderCards();
   }
@@ -240,7 +473,11 @@
     }catch(err){panel.replaceChildren(errorBox(err,library));}
   }
 
-  async function openBook(id,auto=false){
+  window.openStudyUnit=(id,idx)=>{
+    if(root.hidden)menu.click();
+    if(!root.hidden)openBook(id,false,idx);
+  };
+  async function openBook(id,auto=false,requestedUnit){
     const s=screen();
     s.body.append(e('p','','단원을 불러오는 중…'));
     try{
@@ -254,7 +491,7 @@
         btn('원본 PDF 보기 ↗',()=>original(s,units[s.idx-1].first_page)));
       s.body.replaceChildren(top,box('sp-book',s.side,s.main));
       if(project.warnings)s.body.insertBefore(e('p','sp-warning',project.warnings),top.nextSibling);
-      choose(s,s.idx);
+      choose(s,units.some(u=>u.idx===requestedUnit)?requestedUnit:s.idx);
     }catch(err){s.body.replaceChildren(btn('‹  Study Projects',library),errorBox(err,()=>openBook(id)));}
   }
   async function original(s,page){
@@ -355,6 +592,27 @@
         practice.hidden=!practice.hidden;b.textContent=practice.hidden?'〈/〉 실습 코드 보기':'실습 접기';
       }));
     }
+    let marked=false,markLoaded=false;
+    const mark=btn('복습 표시',async button=>{
+      if(!markLoaded)return;
+      const {saved}=await call(s,'review-mark',{idx,saved:!marked});
+      marked=saved;
+      button.textContent=marked?'복습 표시 해제':'복습 표시';
+      button.setAttribute('aria-pressed',String(marked));
+    });
+    mark.disabled=true;
+    api('/api/study/activity').then(({review})=>{
+      marked=review.some(unit=>unit.project_id===s.project.id&&unit.unit===idx&&unit.marked);
+      markLoaded=true;
+      mark.disabled=false;
+      mark.textContent=marked?'복습 표시 해제':'복습 표시';
+      mark.setAttribute('aria-pressed',String(marked));
+    }).catch(()=>{mark.textContent='복습 표시를 불러오지 못했어요';});
+    actions.append(mark);
+    actions.append(btn('대시보드에 추가',async button=>{
+      await call(s,'dashboard',{idx,saved:true});
+      button.textContent='대시보드에 추가됨';
+    }));
     actions.append(btn('복습 퀴즈 풀기',async b=>{
       if(review.childElementCount){review.replaceChildren();b.textContent='복습 퀴즈 풀기';return;}
       if(!data.quiz.length){
@@ -363,6 +621,14 @@
       }
       b.textContent='퀴즈 접기';quiz(s,idx,data,review);
     },'sp-blue'));
+    const latestAttempt=data.attempts.at(-1);
+    if(latestAttempt){
+      const score=latestAttempt.results.filter(r=>r.choice===r.correct).length;
+      actions.append(e('small','','최근 풀이 '+score+' / '+latestAttempt.results.length));
+      if(score<latestAttempt.results.length){
+        actions.append(btn('틀린 문제 복습',()=>window.openStudyReview(s.project.id,idx)));
+      }
+    }
     const chat=box('sp-chat');
     const message=item=>{
       chat.append(e('strong','',item.question),e('p','sp-text',item.text));

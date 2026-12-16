@@ -388,3 +388,10 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | 운영 학습 스크립트 404 해결 | deployment/prepare.py | 학습 정적 파일을 Flask 정적 폴더에도 포함 |
 | 2026-12-16 | 학습 메뉴 위에 사이드바 구분선 추가 | web/app.css | 기존 검색 기능과 학습 프로젝트 메뉴를 시각적으로 분리 |
 | 2026-12-16 | 모바일 사이드바 펼치기 수정 | web/app.css | 펼침 상태에서 사이드바 너비와 메뉴 이름 표시 복구 |
+| 2026-12-16 | 학습 프로젝트 편집 모드 추가 | study_api.py, web/study.js, web/study.css, test_study.py | 프로젝트 순서 저장과 폴더 이동을 목록에서 지원 |
+| 2026-12-16 | 개인학습 기록과 맞춤 퀴즈 연결 | study_api.py, study_lessons.py, web_server.py, web/ | 기존 PDF 풀이 표시, 개인학습 카드와 프로젝트별 출제 추가 |
+| 2026-12-16 | 학습 프로젝트 편집과 복습 개선 | study_api.py, study_lessons.py, web/study.js, web/study.css | 교재 일괄 이동, 폴더 진도, 오답과 직접 표시 단원 목록 추가 |
+| 2026-12-16 | 교재를 폴더로 드래그해 정리 | web/study.js, web/study.css | 편집 중 드래그 이동과 폴더 삭제 뒤 분류 안 됨 목록 표시 |
+| 2026-12-16 | 학습 폴더와 편집 화면 정리 | web/study.js, web/study.css | 실제 폴더만 표시하고 연필 버튼, 선택 도구 모음과 카드 드래그 정렬 적용 |
+| 2026-12-16 | 바탕화면 방식으로 학습 교재 정리 | web/study.js, web/study.css | 폴더와 PDF 아이콘, 더블클릭·터치 열기와 상위 목록 이동 지원 |
+| 2026-12-16 | 교재 카드 디자인 조정 | web/study.js, web/study.css | 문서 아이콘을 제거하고 제목과 학습 진도 중심의 반응형 카드 적용 |
