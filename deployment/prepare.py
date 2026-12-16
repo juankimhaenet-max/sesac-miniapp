@@ -16,7 +16,7 @@ def prepare(target=None):
     global TARGET
     TARGET = Path(target) if target else TARGET
     TARGET.mkdir(parents=True,exist_ok=True)
-    for name in [*FILES, *STUDY_MODULES, *(f'study_catalog/{name}' for name in STUDY_CATALOG)]:
+    for name in [*FILES, *STUDY_MODULES, *(f'study_catalog/{name}' for name in STUDY_CATALOG), *(f'web/{name}' for name in STUDY_STATIC)]:
         output=TARGET/name
         output.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(ROOT/name,output)
@@ -32,6 +32,7 @@ def prepare(target=None):
     for name in STUDY_STATIC:
         shutil.copyfile(ROOT / 'web' / name, TARGET / 'public/static' / name)
     shutil.copytree(ROOT / 'web/vendor/pdfjs', TARGET / 'public/static/vendor/pdfjs', dirs_exist_ok=True)
+    shutil.copytree(ROOT / 'web/vendor/pdfjs', TARGET / 'web/vendor/pdfjs', dirs_exist_ok=True)
     return TARGET
 if __name__=='__main__':
     import sys

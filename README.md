@@ -385,3 +385,4 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | Vercel 학습 프로젝트 배포 복구 | deployment/prepare.py | 배포 빌드에 학습 모듈, 기본 PDF 교재, 브라우저 스크립트를 포함 |
 | 2026-12-16 | 접속자 수와 의견 버튼을 스크롤바에서 분리 | web/app.css | 우측 상단 고정 영역에 오른쪽 여백 추가 |
 | 2026-12-16 | 학습 프로젝트 폴더 정리 | study_api.py, web/study.js, web/study.css | 계정별 폴더 생성·이름 변경·삭제와 기본 및 개인 프로젝트 이동 추가 |
+| 2026-12-16 | 운영 학습 스크립트 404 해결 | deployment/prepare.py | 학습 정적 파일을 Flask 정적 폴더에도 포함 |
