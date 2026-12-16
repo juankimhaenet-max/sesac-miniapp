@@ -142,7 +142,7 @@ class FolderTests(Base):
                           side_effect=lambda cloud, key, version, state: saved.update({cloud.owner: state})), patch.object(
                 CloudStore, "load_workspace", autospec=True,
                 side_effect=lambda cloud, key, version: saved.get(cloud.owner)):
-            state = {"folders": [{"id": folder_id, "name": "AI 기초"}],
+            state = {"folders": [{"id": folder_id, "name": "AI 기초", "color":"mint", "symbol":"★"}],
                      "placements": {self.pid: folder_id, "22222222-2222-4222-8222-222222222222": folder_id},
                      "order": [self.pid]}
             self.assertEqual(self.post("folders", **state).status_code, 200)
@@ -153,6 +153,25 @@ class FolderTests(Base):
 
 
 class StudyIntegrationTests(Base):
+    def test_exam_covers_unopened_units(self):
+        from study_catalogue import BOOKS
+        pid = next(iter(BOOKS))
+        questions = [dict(QUESTION, page=i, question=f"문제 {i}") for i in (1, 2, 3)]
+        with patch("study_lessons.build_quiz", return_value=questions), patch.object(
+                CloudStore, "load_workspace", return_value=None), patch.object(CloudStore, "save_workspace") as save:
+            reply = self.client.post("/api/quiz/start",
+                json={"subject":"study", "project":pid, "exam":True, "count":3},
+                headers={"X-CSRF-Token":"csrf"})
+            self.assertEqual(reply.status_code, 200)
+            self.assertEqual(len(reply.json["questions"]), 3)
+            self.assertTrue(all("correct" not in q for q in reply.json["questions"]))
+            saved = save.call_args.args[2]
+            self.assertEqual(saved["origin"], "exam")
+            n = BOOKS[pid]["total"]
+            for i, q in enumerate(saved["questions"]):
+                self.assertTrue(i*n//3 < q["unit"] <= (i+1)*n//3)
+                self.assertEqual(q["project_id"], pid)
+
     def test_previous_attempts_and_project_scope(self):
         projects = [{"id": self.pid, "title": "첫 교재"},
                     {"id": "22222222-2222-4222-8222-222222222222", "title": "두 번째 교재"}]

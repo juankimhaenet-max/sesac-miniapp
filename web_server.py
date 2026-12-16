@@ -209,6 +209,7 @@ def create_app(config=None):
     def identity():
         session.setdefault("csrf", secrets.token_urlsafe(32))
         return jsonify(authenticated=bool(ready() and session.get("owner")), configured=bool(ready()),
+                       reading_id=sha256(session.get("owner","").encode()).hexdigest()[:20],
                        csrf=session["csrf"], account_name=session.get("account_name", ""),
                        account_email=session.get("account_email", ""),
                        account_picture=session.get("account_picture", ""))
@@ -589,8 +590,9 @@ def create_app(config=None):
             review = {**review, keys[0]: {"code": entry.get("code", "")}}
         try:
             if subject == "study":
-                from study_api import study_quiz
-                questions = study_quiz(cloud, data.get("project"), count, mode, data.get("unit"))
+                from study_api import study_exam, study_quiz
+                questions = (study_exam(cloud, data.get("project")) if data.get("exam") is True else
+                             study_quiz(cloud, data.get("project"), count, mode, data.get("unit")))
             else:
                 questions = quiz.create(cloud, misses, subject, count, selected=keys, mode=mode,
                                     reaction=reaction, difficulty=difficulty, review=review)
@@ -603,14 +605,14 @@ def create_app(config=None):
         token = secrets.token_hex(16)
         if questions:
             comparison = None
-            if not keys:
+            if not keys and not data.get("exam"):
                 prefs = dict(subject=subject, mode=mode, count=count, reaction=reaction, difficulty=difficulty)
                 if subject == "study":
                     prefs["project"] = data.get("project") or ""
                 cloud.save_workspace("quiz_preferences", "v1", prefs)
                 comparison = "score_" + sha256(json.dumps([prefs,len(questions)], sort_keys=True).encode()).hexdigest()
             cloud.save_workspace("quiz_round", "v1", dict(token=token, questions=questions, comparison=comparison,
-                origin="variant" if variant else "selected" if keys else mode, difficulty=difficulty))
+                origin="exam" if data.get("exam") else "variant" if variant else "selected" if keys else mode, difficulty=difficulty))
         return jsonify(token=token, questions=[{k:v for k,v in q.items()
             if k in ("feature","question","code","options")} for q in questions])
 

@@ -1025,7 +1025,7 @@ $('confirm-logout').onclick=async()=>{
   try{await api('/auth/logout',{});workspace=null;history=[];examples={};$('conversation').replaceChildren();$('history').replaceChildren();drafts.clear();setQuestion('');location.assign('/');}
   catch(error){$('account-status').textContent=error.message;$('confirm-logout').disabled=false;}
 };
-(async()=>{try{const data=await api('/api/session');csrf=data.csrf;if(!data.authenticated){showLogin(data.configured);if(new URLSearchParams(location.search).has('login'))$('login-status').textContent='로그인을 마치지 못했어요. Google로 로그인을 다시 눌러 주세요.';return;}renderAccount(data);startSidebarWeather();$('login').hidden=true;$('app').hidden=false;await selectFeature('python');}catch{$('login').hidden=false;$('login-status').textContent='서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.';}})();
+(async()=>{try{const data=await api('/api/session');csrf=data.csrf;if(!data.authenticated){showLogin(data.configured);if(new URLSearchParams(location.search).has('login'))$('login-status').textContent='로그인을 마치지 못했어요. Google로 로그인을 다시 눌러 주세요.';return;}$('study').dataset.reader=data.reading_id;renderAccount(data);startSidebarWeather();$('login').hidden=true;$('app').hidden=false;await selectFeature('python');}catch{$('login').hidden=false;$('login-status').textContent='서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.';}})();
 
 // 유리 표면의 반사광만 포인터를 따라 움직입니다. 텍스트·레이아웃은 움직이지 않습니다.
 const glassSurfaces=document.querySelectorAll('#navigation,#resources,#composer,.google');
@@ -2120,6 +2120,11 @@ function openQuizView(id){
   if(log)loadQuizLog();else quizIntro();
 }
 for(const id of ['quiz-open','quiz-history'])$(id).onclick=()=>openQuizView(id);
+window.openStudyExam=project=>{
+  if(busy)return;
+  openQuizView('quiz-open');
+  startQuiz(false,null,{subject:'study',project,exam:true,count:3,mode:'auto'});
+};
 window.openStudyReview=(project,unit)=>{
   openQuizView('quiz-open');
   startQuiz(false,null,{...quizPrefs,subject:'study',project,unit,mode:'wrong',count:Number(quizPrefs.count)});

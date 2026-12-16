@@ -60,7 +60,10 @@ def answer_question(unit, history, question):
 
 
 def build_quiz(unit):
-    raw = generate(unit, """단원의 이해와 적용을 확인하는 명확한 단일 정답 4지선다를 1~3개 출제한다.
+    task = ("종합시험이다. 자료 1, 2, 3쪽에서 각각 한 문제씩 서로 다른 4지선다 총 3개를 출제한다. "
+            "각 문항은 단일 정답이며 질문이나 보기에 쪽 번호를 언급하지 않는다."
+            if unit.get("exam") else "단원의 이해와 적용을 확인하는 명확한 단일 정답 4지선다를 1~3개 출제한다.")
+    raw = generate(unit, task + """
     {"questions":[{"question":"질문","options":["보기1","보기2","보기3","보기4"],
     "correct":0,"reason":"정답 근거","page":1}]} correct는 0부터 센다. 보기에 정답 표시를 하지 않는다.""")
     questions = []

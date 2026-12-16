@@ -39,7 +39,16 @@ def register_study(app, protected):
             for project_id in order:
                 require(isinstance(project_id, str) and str(UUID(project_id)) == project_id)
             require(len(set(order)) == len(order))
-            state = {"folders": [{"id": key, "name": value} for key, value in names.items()],
+            folders = []
+            for item in items:
+                folder = {"id":item["id"], "name":names[item["id"]]}
+                for key, choices in (("color", ("blue","mint","amber","violet","rose")),
+                                     ("symbol", ("","★","◆","✦","✓","π","⚡"))):
+                    if key in item:
+                        require(item[key] in choices)
+                        folder[key] = item[key]
+                folders.append(folder)
+            state = {"folders": folders,
                      "placements": placements, "order": order}
             cloud.save_workspace("study_folders", "v1", state)
             return jsonify(state)
@@ -189,6 +198,52 @@ def study_questions(project, unit):
                "key": sha256(f"{project['id']}:{unit['idx']}:{i}".encode()).hexdigest(),
                "project": project["title"], "project_id": project["id"], "unit": unit["idx"],
                "reasons": [question["reason"] if j == question["correct"] else "" for j in range(4)]}
+
+
+def study_exam(cloud, pid):
+    from hashlib import sha256
+    from random import choice
+    from study_catalogue import book_units
+    from study_lessons import build_quiz
+
+    if not isinstance(pid, str):
+        raise ValueError
+    if pid in BOOKS:
+        project = BOOKS[pid]
+        units = book_units(pid)
+    else:
+        pid = str(UUID(pid))
+        store = StudyStore(cloud)
+        project = store.project(pid)
+        require(project["status"] == "ready")
+        units = store.units(pid)
+    if not units:
+        raise ValueError
+    n = len(units)
+    picks = [choice(units[i*n//3:max(i*n//3+1, (i+1)*n//3)]) for i in range(3)]
+    if pid not in BOOKS:
+        indices = ",".join(str(u["idx"]) for u in picks)
+        rows = store.query("GET", UNITS, {"id":"eq."+pid, "idx":f"in.({indices})", "select":"idx,source"})
+        sources = {u["idx"]:u["source"] for u in rows}
+        for unit in picks:
+            unit["source"] = sources[unit["idx"]]
+    # 가상 쪽 번호로 출제 구간을 구별하고 검토 후 실제 쪽으로 되돌린다.
+    pages = []
+    for i, unit in enumerate(picks):
+        candidates = sorted(unit["source"], key=lambda p:len(p["text"]), reverse=True)
+        pages.append(candidates[sum(u["idx"] == unit["idx"] for u in picks[:i]) % len(candidates)])
+    source = [dict(page=i+1, text=p["text"][:4500]) for i,p in enumerate(pages)]
+    verified = build_quiz({"source":source, "exam":True})
+    if {q["page"] for q in verified} != {1,2,3} or len({q["question"] for q in verified}) != 3:
+        raise ValueError
+    result = []
+    for q in sorted(verified, key=lambda q:q["page"]):
+        i = q["page"] - 1
+        unit = dict(idx=picks[i]["idx"], quiz=[dict(q,page=pages[i]["page"])])
+        item = next(study_questions(project, unit))
+        item["key"] = sha256((item["key"] + q["question"]).encode()).hexdigest()
+        result.append(item)
+    return result
 
 
 def study_quiz(cloud, project_id, count, mode, unit_idx=None):

@@ -1,8 +1,8 @@
 // PDF.js 5.4.624, worker and packed CMaps are served from this origin.
-async function load(data){
+export async function load(data){
   const pdf=await import('./vendor/pdfjs/pdf.min.mjs');
   pdf.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.min.mjs',import.meta.url).href;
-  return pdf.getDocument({data,isEvalSupported:false,cMapPacked:true,
+  return pdf.getDocument({...(typeof data==='string'?{url:data}:{data}),isEvalSupported:false,cMapPacked:true,
     cMapUrl:new URL('./vendor/pdfjs/cmaps/',import.meta.url).href}).promise;
 }
 

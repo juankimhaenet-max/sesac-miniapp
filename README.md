@@ -395,3 +395,10 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | 학습 폴더와 편집 화면 정리 | web/study.js, web/study.css | 실제 폴더만 표시하고 연필 버튼, 선택 도구 모음과 카드 드래그 정렬 적용 |
 | 2026-12-16 | 바탕화면 방식으로 학습 교재 정리 | web/study.js, web/study.css | 폴더와 PDF 아이콘, 더블클릭·터치 열기와 상위 목록 이동 지원 |
 | 2026-12-16 | 교재 카드 디자인 조정 | web/study.js, web/study.css | 문서 아이콘을 제거하고 제목과 학습 진도 중심의 반응형 카드 적용 |
+| 2026-12-16 | 학습 이어보기와 원본 PDF 분할, 선택 질문, 프로젝트 종합시험 | web/study.js, web/study.css, web/study-pdf.js, web/app.js, web_server.py, study_api.py, study_lessons.py | 계정별 브라우저 위치 복원 및 교재 전 범위 3문항 출제와 검토 |
+| 2026-12-16 | 학습 목록 및 교재 탐색 개선 | web/study.js, web/study.css, study_api.py, test_study.py | 보기 전환과 폴더 꾸미기, 우클릭 관리, 경로와 상태 표시, 하단 이동 및 집중 모드 추가 |
+| 2026-12-16 | 이어서 학습 배너 고양이 변경 | web/study.css | 기존 INSTEP 화살표 심볼을 고양이 얼굴에 적용 |
+| 2026-12-16 | 학습 폴더 편집과 PDF 추가 간소화 | web/study.js, web/study.css | 폴더 관리는 편집 중에만 표시하고 새 프로젝트 버튼에 파일 선택과 드롭 통합 |
+| 2026-12-16 | 새 프로젝트 파일 드롭 안내 | web/study.js, web/study.css | 파일 진입 시 점선 강조 및 PDF 용량과 페이지 제한 상시 표시 |
+| 2026-12-16 | 새 프로젝트 버튼 디자인 개선 | web/study.js, web/study.css | 업로드 아이콘과 파일 제한 안내를 버튼 내부에 배치 |
+| 2026-12-16 | 업로드 아이콘 입체감 조정 | web/study.css | 실버 하이라이트와 입체 음영 적용 |
