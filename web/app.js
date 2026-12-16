@@ -108,7 +108,7 @@ function renderAnswer(text, index=0){
   const status=element('span');
   status.setAttribute('role','status');
   controls.append(toggle,status);
-  const turn=element('div','answer-turn');
+  const turn=element('div','answer-turn');turn.answerText=text;
   const tools=element('div','answer-tools');
   function tool(label,action){
     const button=element('button','',label);
@@ -249,6 +249,12 @@ $('fold-examples').onclick=()=>{
   for(const section of $('examples').querySelectorAll('details'))section.open=open;
   updateFold();
 };
+const historyPins=new Map();
+function setHistoryPin(feature,text,pinned){
+  if(!historyPins.has(feature))historyPins.set(feature,new Set());
+  const group=historyPins.get(feature);
+  if(pinned)group.add(text);else group.delete(text);
+}
 function renderResources(){
   hidePeek();
   const filter=$('filter').value.toLowerCase();$('examples').replaceChildren();$('history').replaceChildren();
@@ -272,13 +278,17 @@ function renderResources(){
   else if(!$('examples').children.length)$('examples').append(element('p','muted','검색어에 맞는 예시가 없어요.'));
   updateFold();
   const visible=history.filter(input=>input.toLowerCase().includes(filter));
+  const pins=historyPins.get(current);
+  if(!historyEditing&&pins?.size)visible.sort((a,b)=>Number(pins.has(b))-Number(pins.has(a)));
   for(const input of visible){
     const button=resourceButton('',input),reopen=button.onclick;
     button.classList.add('history-card');
+    button.historyInput=input;
     const isCurrent=!!workspace&&workspace.source.trim()===input.trim();
     button.classList.toggle('is-current',isCurrent);
     const meta=element('span','history-card-meta');meta.append(element('span','',names[current]));
     button.classList.toggle('last-viewed',isCurrent);
+    if(pins?.has(input))meta.append(element('span','','고정'));
     if(isCurrent)meta.append(element('span','history-new-label','NEW'));
     const lines=input.trim().split('\n');
     button.append(meta);
@@ -356,6 +366,7 @@ async function changeHistory(action,items){
   try{
     const data=await api('/api/history',{feature,action,items});
     workspace=data.workspace;history=data.history;selectedHistory.clear();
+    if(action==='delete')for(const text of items)setHistoryPin(feature,text,false);
     render();renderResources();
     toast(action==='delete'?'선택한 기록을 삭제했어요.':'기록 순서를 저장했어요.');
   }catch(error){
@@ -408,7 +419,10 @@ async function selectFeature(name){
   try{data=await api('/api/state?feature='+name);}catch(failure){error=failure;}
   if(token!==generation)return;
   featureLoading=false;
-  if(data)({workspace,examples,history}=data);
+  if(data){
+    ({workspace,examples,history}=data);
+    historyPins.set(name,new Set(data.pins||[]));
+  }
   render();
   if(name==='python' && workspace && draft?.text && draft.mode==='follow')$('mode').value='follow';
   resizeQuestion();renderResources();restoreScroll();setBusy(false);notice(error?error.message:'',!!error);
@@ -1404,7 +1418,7 @@ function renderLibrary(page){
     $('dash-next').disabled=dashboardPage===pages-1;
     dashGrid.replaceChildren();
     for(const card of items.slice(dashboardPage*20,dashboardPage*20+20)){
-      const tile=element('article','sp-panel sp-study-tile');
+      const tile=element('article','sp-panel sp-study-tile');tile.record=card;
       tile.append(element('small','',card.project),element('h3','',card.title),
         element('p','',card.summary),element('small','',card.total?'최근 점수 '+card.score+' / '+card.total:''),
         quizButton('단원 열기',()=>window.openStudyUnit(card.project_id,card.unit)),
@@ -1676,6 +1690,8 @@ function dashboardCard(item,recent){
   const pin=dashAction('',async()=>{
     pin.disabled=true;
     if(await cardUpdate(item,{pinned:!item.pinned})){
+      setHistoryPin(feature,source,item.pinned);
+      if(current===feature)renderResources();
       toast(item.pinned?'첫 페이지에 고정했어요.':'고정을 해제했어요.');
       renderLibrary(item.pinned?0:dashboardPage);
     }
@@ -2323,6 +2339,7 @@ function showAttempt(q,date,refresh,row){
     if(attemptView?.id===q.id)attemptView.changed=true;
     else if(!detail.open)refresh();
   });
+  row.retryAttempt=()=>{if(!hidden)cover.click();};
   function draw(){
     tools.hidden=false;cover.textContent=hidden?'정답 확인':'정답 가리기';
     tools.replaceChildren(prev,next,cover,...(q.origin==='study'?[]:[pin]));
@@ -2460,6 +2477,7 @@ async function loadQuizLog(){
               if(y>0&&y<100)animateDash(el,[{translate:'0 '+y+'px'},{translate:'none'}]);
             }
           },row),'log-row');
+          row.attempt=q;
           row.dataset.id=q.id;
           questionPreview(row,q);row.classList.toggle('last-attempt',lastAttempt===q.id);
           const ok=q.result==='correct',state=review[q.key];

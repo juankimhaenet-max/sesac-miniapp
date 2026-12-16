@@ -256,10 +256,7 @@
  .sp-desktop[data-view=rows] :is(.sp-actions,.sp-edit-controls){top:13px}
  #study .sp-desktop[data-view=rows] .sp-status{top:20px}
 }
-#study .sp-context,.sp-custom{color:#eff2f7;background:#232429;border:1px solid #ffffff25;border-radius:16px;box-shadow:0 16px 48px #0008}
-#study .sp-context{position:fixed;inset:auto;margin:0;padding:6px;min-width:160px;max-width:min(300px,92vw);max-height:65dvh;overflow:auto}
-#study .sp-context button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 12px}
-#study .sp-context button:hover{background:#ffffff12}
+.sp-custom{color:#eff2f7;background:#232429;border:1px solid #ffffff25;border-radius:16px;box-shadow:0 16px 48px #0008}
 .sp-custom .sp-row{margin-top:14px}
 .sp-custom::backdrop{background:#0007}
 #study .sp-dock:not([hidden]){display:flex;position:sticky;bottom:0;z-index:4;margin:16px auto 0;width:fit-content;max-width:100%;padding:7px;border-radius:18px;background:#222329ed;backdrop-filter:blur(18px);box-shadow:0 8px 35px #0007;border:1px solid #ffffff21;gap:6px}

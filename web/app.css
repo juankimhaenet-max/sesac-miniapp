@@ -1476,3 +1476,30 @@ nav #quiz-open .quiz-wordmark{width:36px;height:22px;overflow:visible;fill:curre
 .quiz-starlight path{stroke:white;fill:none;stroke-linecap:round}
 .quiz-starlight circle{fill:white;filter:drop-shadow(0 0 3px white) drop-shadow(0 0 7px #ffffffbd)}
 .quiz-starlight path.quiz-flare{fill:#fff;stroke:none;filter:drop-shadow(0 0 3px #fff) drop-shadow(0 0 9px #ffffffbf)}
+
+/* 화면별 빠른 작업 */
+.instep-menu{
+  position:fixed;inset:auto;z-index:2147483646;isolation:isolate;display:grid;gap:2px;
+  width:max-content;min-width:min(205px,calc(100vw - 12px));max-width:min(300px,calc(100vw - 12px));
+  max-height:calc(100dvh - 12px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  margin:0;padding:6px;border:1px solid #ffffff26;border-radius:16px;color:#f4f5f8;
+  background:linear-gradient(145deg,#2a2a2eed,#141416f2);backdrop-filter:blur(24px) saturate(115%);
+  box-shadow:inset 0 1px #ffffff0d,0 16px 44px #0008,0 3px 10px #0003;
+  transform-origin:top left;animation:ctx-in .15s ease-out;user-select:none;
+}
+@keyframes ctx-in{from{opacity:0;transform:scale(.95) translateY(-3px)}}
+.instep-menu .ctx-light{position:absolute;inset:0 6px auto;z-index:-1;pointer-events:none;
+  background:linear-gradient(110deg,#ffffff20,#ffffff10);border-radius:10px;transition:transform .14s ease-out}
+body .instep-menu button[role=menuitem]{
+  display:flex;align-items:center;gap:11px;width:100%;margin:0;padding:9px 12px;min-height:36px;
+  line-height:1.45;font-family:inherit;font-size:13px;font-weight:500;
+  color:inherit;text-align:left;overflow-wrap:anywhere;background:none;border:0;box-shadow:none;cursor:pointer
+}
+.instep-menu button svg{width:16px;height:16px;flex:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.6;fill:none;opacity:.8;transition:transform .15s,filter .15s}
+.instep-menu button:focus svg{transform:translateY(-1px) scale(1.08);filter:drop-shadow(0 0 4px #ffffff85);opacity:1}
+.instep-menu button b{margin-left:auto;font-size:17px;line-height:1}
+body .instep-menu button.ctx-danger[role=menuitem]{color:#ffa9a5}
+.instep-menu hr{border:none;height:1px;background:#ffffff20;margin:3px 7px}
+#app.ctx-focus{grid-template-columns:0 minmax(0,1fr) 0;gap:0;--bookmark-width:0px}
+#app.ctx-focus :is(#navigation,.navigation-bookmark,#resources),body:has(#app.ctx-focus) :is(#presence-count,#feedback-open){display:none!important}
+@media(pointer:coarse){body .instep-menu button[role=menuitem]{min-height:44px;font-size:14px}}

@@ -887,7 +887,21 @@ def create_app(config=None):
     def get_state():
         name = request.args.get("feature")
         fn = feature(name)
-        return jsonify(workspace=with_reaction(fn, store.load_workspace(fn)), history=store.saved_inputs(fn), examples=EXAMPLES[name])
+        history = store.saved_inputs(fn)
+        pins = []
+        if history:
+            keys = {"card_" + store.identity(fn, (text,))[0]:text for text in history}
+            offset = 0
+            while True:
+                rows = store.storage.get().request("GET", "learning_workspaces", {
+                    "feature":"like.card_*", "state->>pinned":"eq.true",
+                    "select":"feature", "order":"feature", "limit":500, "offset":offset})
+                pins.extend(keys[r["feature"]] for r in rows if r.get("feature") in keys)
+                if len(rows) < 500:
+                    break
+                offset += len(rows)
+        return jsonify(workspace=with_reaction(fn, store.load_workspace(fn)), history=history,
+                       pins=pins, examples=EXAMPLES[name])
 
     @app.post("/api/history/preview")
     @protected
@@ -901,6 +915,13 @@ def create_app(config=None):
         rows = store.storage.get().request("GET", "learning_answers", {"key":"eq."+key,"select":"answer"})
         answer = rows[0]["answer"] if rows else ""
         plain = re.sub(r"(?m)^#{1,6} .*?$", "", answer).replace("**", "").replace("`", "")
+        if data.get("card") is True:
+            if not rows:
+                return jsonify(error="학습 기록을 찾을 수 없어요."), 404
+            cloud = store.storage.get()
+            state = cloud.load_workspace("card_" + key, "v1") or {}
+            return jsonify(key=key, pinned=bool(state.get("pinned")),
+                           reaction=cloud.load_workspace("reaction_" + key, "v1") or "")
         return jsonify(preview=" ".join(plain.split())[:200])
 
     @app.post("/api/history")

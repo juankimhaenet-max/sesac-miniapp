@@ -81,6 +81,28 @@ class WebTests(unittest.TestCase):
         self.assertEqual(result.json, {"preview": "출력하는 print"})
         request.assert_called_once()
         self.assertEqual(request.call_args.args[:2], ("GET", "learning_answers"))
+        request.side_effect = [[{"answer":"print"}], [{"state":{"pinned":True}}], [{"state":"hard"}]]
+        result = self.client.post(url, json={**body,"card":True}, headers=headers)
+        self.assertEqual(len(result.json["key"]), 64)
+        self.assertTrue(result.json["pinned"])
+        self.assertEqual(result.json["reaction"], "hard")
+        request.side_effect = [[]]
+        self.assertEqual(self.client.post(url, json={**body,"card":True}, headers=headers).status_code, 404)
+
+    @patch("cloud_store.CloudStore.request")
+    def test_history_pin_scope(self, request):
+        from learning_store import identity
+        self.login()
+        key = identity(FEATURES["python"], ("print",))[0]
+        def read(method, table, params, **kwargs):
+            if table == "learning_answers":
+                return [{"inputs":["print"]},{"inputs":["input"]}]
+            if params.get("state->>pinned") == "eq.true":
+                return [{"feature":"card_"+key},{"feature":"card_"+"b"*64}]
+            return []
+        request.side_effect = read
+        data = self.client.get("/api/state?feature=python")
+        self.assertEqual(data.json["pins"], ["print"])
 
     @patch("web_server.requests.get")
     def test_sidebar_weather(self, get):

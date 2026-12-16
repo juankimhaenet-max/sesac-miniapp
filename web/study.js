@@ -2,6 +2,7 @@
 (()=>{
   const root=$('study'), menu=$('study-open'), e=element;
   let session=null;
+  window.studyMenu=target=>session?.menu?.(target);
   const live=s=>s===session&&!root.hidden;
   const post=(path,data={})=>api('/api/study/'+path,data);
   const call=(s,action,data)=>post(s.project.id+'/'+action,data);
@@ -210,25 +211,24 @@
     list.dataset.view=view.value;
     view.onchange=()=>{list.dataset.view=view.value;try{localStorage.setItem(viewKey,view.value);}catch{}};
     tools.append(view,reviewButton);
-    const context=box('sp-context sp-panel');
-    context.popover='auto';s.body.append(context);
-    function popup(ev,...items){
-      ev.preventDefault();ev.stopPropagation();
-      context.replaceChildren(...items);
-      context.showPopover();
-      context.style.left=Math.max(4,Math.min(ev.clientX,innerWidth-context.offsetWidth-10))+'px';
-      context.style.top=Math.max(4,Math.min(ev.clientY,innerHeight-context.offsetHeight-10))+'px';
+    s.menu=target=>{
+      const local=target.closest('.sp-folder-card,.sp-tile');
+      if(local?.menu)return local.menu();
+      const active=folderState?.folders.find(f=>f.id===selectedFolder);
+      return [['새 프로젝트',pick,'add'],editing&&['새 폴더',createFolder,'folder'],
+        ...(editing&&active?folderMenu(active):[]),
+        ['보기 방식',[...view.options].map(o=>[o.text,()=>{view.value=o.value;view.onchange();},o.selected?'check':'grid']),'grid'],
+        folderState&&[editing?'편집 종료':'편집 모드',()=>tools.querySelector('.sp-pencil').click(),'edit']];
+    };
+    function folderMenu(folder){
+      return folderControls(folder).map(b=>[b.textContent,()=>b.click(),b.classList.contains('sp-danger')?'delete':'edit']);
     }
-    context.onclick=ev=>{if(ev.target.closest('button'))context.hidePopover();};
     async function createFolder(){
       const name=prompt('폴더 이름')?.trim();
       if(name)await saveFolders(next=>next.folders.push({id:crypto.randomUUID(),name}));
     }
     if(folderState){
       if(!folderState.folders.some(f=>f.id===selectedFolder))selectedFolder='*';
-      s.body.oncontextmenu=ev=>{
-        if(editing&&!ev.target.closest('input,select,button,.sp-context'))popup(ev,btn('＋ 새 폴더',createFolder));
-      };
     }
     function customize(folder){
       const color=e('select'),symbol=e('select');
@@ -377,7 +377,8 @@
         icon.dataset.color=folder.color||'blue';
         icon.dataset.symbol=folder.symbol||'';
         for(const book of books.slice(0,3))icon.append(e('span','',book.title));
-        if(editing)tab.oncontextmenu=ev=>popup(ev,btn('열기',()=>navigateFolder(folder.id)),...folderControls(folder),btn('＋ 새 폴더',createFolder));
+        tab.menu=()=>[['폴더 열기',()=>navigateFolder(folder.id),'folder'],
+          ...(editing?folderMenu(folder):[['편집 모드',()=>tools.querySelector('.sp-pencil').click(),'edit']])];
         tab.append(icon,e('strong','',folder.name),
           e('small','',books.length+'개 교재 · '+done+' / '+total+' 단원'));
         if(total)tab.append(meter(done,total));
@@ -445,18 +446,23 @@
         stateLabel(badge,reviewIds.has(p.id)?'review':p.completed===p.total?'done':p.updated||p.completed?'reading':'new');
         tile.append(badge);
         if(p.default)tile.append(e('small','sp-default','기본 교재'));
-        tile.oncontextmenu=ev=>{
-          if(editing)return;
+        tile.menu=()=>{
+          if(editing)return [['선택 전환',()=>tile.querySelector('input').click(),'check'],
+            ['편집 종료',()=>tools.querySelector('.sp-pencil').click(),'edit']];
           actions.open=false;
-          const items=[btn('열기',()=>card.click())];
-          for(const child of panel.children){
-            if(child.tagName==='SELECT'){
-              for(const option of child.options)if(!option.selected)items.push(btn('이동 › '+option.text,()=>{
-                child.value=option.value;child.nextElementSibling.click();
-              }));
-            }else if(child.previousElementSibling?.tagName!=='SELECT')items.push(btn(child.textContent,()=>child.click(),child.className));
+          const items=ready?[['학습 시작',()=>openBook(p.id)],['원본 PDF 보기',()=>original({project:p},1)],
+            ['종합시험',()=>window.openStudyExam(p.id),'quiz']]:[];
+          if(panel.querySelector('select')){
+            const move=panel.querySelector('select');
+            items.push(['폴더 이동',[...move.options].filter(o=>!o.selected).map(o=>[o.text,()=>{
+              move.value=o.value;move.nextElementSibling.click();
+            },'folder']),'folder']);
           }
-          popup(ev,...items);
+          for(const b of panel.querySelectorAll('button')){
+            if(!b.previousElementSibling?.matches('select'))items.push([b.textContent,()=>b.click(),b.classList.contains('sp-danger')?'delete':'edit']);
+          }
+          if(!ready&&p.status==='draft')items.unshift(['가져오기 재개',pick,'add']);
+          return items;
         };
         if(folderState){
           tile.draggable=true;
@@ -598,6 +604,44 @@
         const folder=state.folders.find(f=>f.id===state.placements[id]);
         if(folder)top.firstChild.after(e('span','','›'),btn(folder.name,()=>library(folder.id)),e('span','','›'));
       }).catch(()=>{});
+      s.menu=target=>{
+        const unit=Number(target.closest('[data-unit]')?.dataset.unit)||s.idx;
+        const u=units[unit-1];
+        const prompt=getSelection().toString().trim();
+        const items=[['학습 목록',()=>library(),'back'],['원본 페이지 보기',()=>original(s,u.first_page)],
+          [focus.textContent,()=>focus.click(),'focus']];
+        if(target.closest('.sp-review fieldset')){
+          const group=target.closest('fieldset');
+          return [['문제 복사',async()=>{await navigator.clipboard.writeText(group.querySelector('legend').innerText);toast('복사했어요.');},'copy']];
+        }
+        if(unit!==s.idx){
+          items.unshift(['이 단원 열기',()=>choose(s,unit)],
+            [u.done?'완료 취소':'완료 표시',async()=>{
+              const done=!u.done;
+              await call(s,'progress',{idx:unit,done});u.done=done;
+              if(live(s)){toc(s);if(s.idx===unit)complete.textContent=done?'✓ 완료 취소':'완료 표시';}
+            },'check'],
+            [s.reviews?.some(r=>r.unit===unit&&r.marked)?'복습 표시 해제':'복습 표시',()=>choose(s,unit,'mark'),'star'],
+            ['단원 퀴즈',()=>choose(s,unit,'quiz'),'quiz']);
+        }
+        if(unit===s.idx&&s.actions){
+          const {mark,practice,review}=s.actions;
+          items.unshift([complete.textContent,()=>complete.click(),'check'],
+            !mark.disabled&&[mark.textContent,()=>mark.click(),'star'],
+            ['단원 퀴즈',()=>{if(!review.childElementCount)practice.click();practice.scrollIntoView({block:'center'});},'quiz']);
+          if(prompt&&target.closest('.sp-textLayer,.sp-lesson')){
+            const input=s.main.querySelector('.sp-ask input');
+            const quote=extra=>()=>{
+              const text='「'+prompt+'」 '+extra;
+              if(text.length>1200)return toast('1,200자 이내로 선택해 주세요.');
+              input.value=text;input.oninput();input.focus();
+            };
+            items.unshift(['선택한 부분 질문하기',quote(''),'ask'],['쉽게 설명하기',quote('쉽게 설명해 주세요.'),'star'],
+              ['사용 예시 보기',quote('사용 예시를 보여 주세요.')],['복사',()=>navigator.clipboard.writeText(prompt),'copy']);
+          }
+        }
+        return items;
+      };
       setupReader(s,top);
       choose(s,units.some(u=>u.idx===requestedUnit)?requestedUnit:s.idx);
     }catch(err){s.body.replaceChildren(btn('‹  Study Projects',library),errorBox(err,()=>openBook(id)));}
@@ -748,6 +792,7 @@
       row.lastChild.lastChild.textContent=[u.first_page+'쪽',u.idx===s.idx?'현재 위치':'',
         {review:'복습 필요',done:'완료',reading:'학습 중',new:'미시작'}[status],
         s.working===u.idx?'준비 중':u.state==='failed'?'재시도':''].filter(Boolean).join(' · ');
+      row.dataset.unit=u.idx;
       s.toc.append(row);
     }
     const here=s.toc.querySelector('.selected');
@@ -762,8 +807,10 @@
     if(!live(s))return;
     s.auto=enabled;toc(s);if(enabled)pump(s);
   }
-  function choose(s,idx){
+  function choose(s,idx,action=null){
+    s.afterLoad=action;
     for(const button of [...s.controls.children].slice(0,3))button.disabled=true;
+    s.actions=null;
     s.readUnit(idx);s.idx=idx;root.scrollTop=0;
     if(innerWidth<=760)s.side.open=false;
     s.progress=(s.progress||Promise.resolve()).then(()=>call(s,'progress',{idx})).catch(err=>toast(err.message));
@@ -836,6 +883,7 @@
         practice.hidden=!practice.hidden;b.textContent=practice.hidden?'〈/〉 실습 코드 보기':'실습 접기';
       }));
     }
+    const afterLoad=s.afterLoad;s.afterLoad=null;
     let marked=false,markLoaded=false;
     const mark=btn('복습 표시',async button=>{
       if(!markLoaded)return;
@@ -854,6 +902,7 @@
       marked=review.some(unit=>unit.project_id===s.project.id&&unit.unit===idx&&unit.marked);
       markLoaded=true;
       mark.disabled=false;
+      if(afterLoad==='mark')mark.click();
       mark.textContent=marked?'복습 표시 해제':'복습 표시';
       mark.setAttribute('aria-pressed',String(marked));
     }).catch(()=>{mark.textContent='복습 표시를 불러오지 못했어요';});
@@ -870,6 +919,7 @@
       }
       b.textContent='퀴즈 접기';quiz(s,idx,data,review);
     },'sp-blue'));
+    s.actions={mark,review,practice:actions.lastElementChild};
     const latestAttempt=data.attempts.at(-1);
     if(latestAttempt){
       const score=latestAttempt.results.filter(r=>r.choice===r.correct).length;
@@ -898,6 +948,10 @@
     input.onkeydown=ev=>{if(!ev.isComposing&&ev.key==='Enter')ask.click();};
     s.main.append(actions,practice,review,chat,box('sp-row sp-ask',input,ask));
     if(s.restore){root.scrollTop=s.pos.scroll;s.restore=false;}
+    if(afterLoad==='quiz'){
+      s.actions.practice.click();
+      s.actions.practice.scrollIntoView({block:'center'});
+    }
   }
 
   function quiz(s,idx,data,panel,show=false){

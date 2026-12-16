@@ -408,3 +408,4 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | 이동 별빛 강조 | web/app.js, web/app.css | 반짝이는 십자 광채와 흩어지는 은빛 입자 추가 |
 | 2026-12-16 | 퀴즈 별빛 동시 연출 | web/app.js | 상하좌우 빈 공간에서 무작위로 별빛 2~3개를 동시에 표시 |
 | 2026-12-16 | 퀴즈 별빛 등장 간격 분리 | web/app.js | 별마다 독립적인 무작위 타이머로 최대 3개까지 표시 |
+| 2026-12-16 | 화면별 우클릭 메뉴와 모바일 길게 누르기 | web/context.js, web/index.html, web/app.js, web/app.css, web/study.js, web/study.css, web_server.py, test_web.py, deployment/prepare.py | 대상별 빠른 작업, 키보드 조작과 하위 메뉴, 퀴즈 채점 전 제한, 폴더 편집 제한 및 기록 고정 연동 |
