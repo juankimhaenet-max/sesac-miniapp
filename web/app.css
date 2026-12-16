@@ -344,10 +344,9 @@ nav #expand-nav:hover{background:#ffffff08;color:#f0f0f0}
 /* 같은 답변 영역 안에서 고양이 대기 화면과 실제 해설을 교체 */
 #conversation:has(.inline-splash){padding-top:8px;padding-bottom:24px;-webkit-mask-image:none;mask-image:none}
 .inline-splash{height:100%;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 12px 12px}
-.inline-splash .splash-art{position:relative;width:min(640px,88%,62vh);aspect-ratio:600/641;min-height:0;max-height:calc(100% - 38px);flex:0 1 auto;mix-blend-mode:lighten}
-.splash-art img,.splash-art svg{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.inline-splash img{display:block;width:min(640px,88%,62vh);height:auto;min-height:0;max-height:calc(100% - 38px);object-fit:contain;flex:0 1 auto;mix-blend-mode:lighten}
 .inline-splash p{flex-shrink:0;margin:8px 0 0;font-size:13px;font-weight:700;line-height:1.8;color:#9e9e9e;text-align:center}
-@media(max-width:700px){.inline-splash{padding:0 4px 8px}.inline-splash .splash-art{width:min(420px,95%,58vh)}.inline-splash p{font-size:12px}}
+@media(max-width:700px){.inline-splash{padding:0 4px 8px}.inline-splash img{width:min(420px,95%,58vh)}.inline-splash p{font-size:12px}}
 /* 기호만 남긴 메뉴: 별빛은 기호 주변에서만 퍼지고 클릭을 가리지 않습니다. */
 nav .nav-items button,nav #logout{height:54px;min-height:54px;padding:3px 0;border-radius:0;background:none}
 nav .nav-items button:hover,nav #logout:hover{background:none}

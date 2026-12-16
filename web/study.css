@@ -23,7 +23,7 @@
 .sp-panel,#study .sp-card,.sp-concept{border-radius:20px;background:linear-gradient(135deg,#292a2ee6,#16171bea);border:1px solid #ffffff29;box-shadow:inset 0 1px #ffffff05,0 12px 30px #0002}
 #study .sp-hero{isolation:isolate;overflow:hidden;position:relative;padding:clamp(24px,3vw,42px) 50% clamp(24px,3vw,42px) 4.5%;background:linear-gradient(135deg,#15161a,#2d3037 60%,#141518)}
 .sp-cat{background-image:url('/static/study-art.png');background-repeat:no-repeat}
-.sp-cat{position:absolute;z-index:-1;width:57%;aspect-ratio:2.95;right:0;top:50%;transform:translateY(-50%);background-size:178% auto;background-position:98% 19.35%;mask-image:linear-gradient(90deg,transparent,black 23%,black 95%,transparent),linear-gradient(transparent,black 4%,black 95%,transparent);mask-composite:intersect}
+.sp-cat{position:absolute;z-index:-1;width:57%;aspect-ratio:2.95;right:0;top:50%;transform:translateY(-50%);background-size:contain;background-position:center;mask-image:linear-gradient(90deg,transparent,black 23%,black 95%,transparent),linear-gradient(transparent,black 4%,black 95%,transparent);mask-composite:intersect}
 #study .sp-hero small{color:#e9f1fb;border-left:3px solid #b7ddff;padding-left:10px;font-size:14px}
 #study .sp-hero h2{font-size:clamp(25px,3.1vw,43px);margin:12px 0 0}
 .sp-hero :is(h2,p),.sp-card strong{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
@@ -274,18 +274,4 @@ body:has(#study.sp-focus) :is(#navigation,#presence-count,#feedback-open),.sp-fo
  #study .sp-desktop[data-view=mini]{grid-template-columns:repeat(2,minmax(0,1fr))}
  #study .sp-desktop[data-view=rows] button.sp-card{min-height:92px;padding:30px 12px 8px}
  #study .sp-desktop[data-view=rows] .sp-folder-card{flex-wrap:wrap}
-}
-
-/* 책 위 고양이 머리에 INSTEP 심볼을 맞춘다. */
-.sp-hero .sp-cat::before,.sp-hero .sp-cat::after{
-  content:"";position:absolute;left:51.1%;top:23%;width:14%;aspect-ratio:1;
-  transform:translate(-50%,-50%) rotate(9deg)
-}
-.sp-hero .sp-cat::before{
-  border-radius:50%;background:#28292f;
-  transform:translate(-50%,-42%) rotate(9deg) scale(.90,.78)
-}
-.sp-hero .sp-cat::after{
-  background:radial-gradient(at 32% 22%,#fff 4%,#e1e1e2 40%,#98989c 72%,#f6f6f7 93%);
-  mask:url('/assets/instep-symbol.svg') center/contain no-repeat
 }
