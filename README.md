@@ -125,6 +125,21 @@ AI 호출은 `solar.py`의 `chat()`에서 LangChain의 `ChatUpstage`를 사용�
 
 현재의 Markdown 제목 지시는 프롬프트 엔지니어링에 해당합니다. JSON 스키마나 Pydantic으로 응답을 검증하는 구조화 출력은 별도로 구현하지 않았습니다.
 
+## RAG 적용
+
+- 적재한 문서: 기본 교재 2·3·6·7·8·9·10·11일차의 추출 원문 8개(`data/instep_day*.txt`)
+- 청크 개수: 총 249개(일차 순서대로 58, 31, 31, 26, 31, 24, 24, 24개)
+- 적재: `uv run python study_rag.py`로 페이지 안의 빈 줄을 기준으로 문단을 나누고 교재별로 번호를 매긴다. Upstage 임베딩을 8비트로 양자화해 Supabase learning_workspaces의 공개 교재 전용 영역에 원문과 저장한다.
+- 검색: 스터디 프로젝트에서 기본 교재를 열고 질문 범위를 선택한다. 서버에서 코사인 유사도 상위 5개를 찾아 Solar에 전달하고 인용된 문단을 최대 2개까지 원문으로 표시한다. 일반 질문과 개인 PDF는 기존 단원 질문을 사용한다.
+- 막힌 곳: 모델이 문단 대신 교재 UUID를 반환해 검색 결과에만 임시 번호를 매기고, 응답 번호를 검증한 뒤 서버에서 원문을 연결했다.
+- 실행 화면: 로컬 앱에서 11일차 LangGraph의 교재 전체를 선택해 확인했다.
+
+![답이 있는 질문 1 - State](images/rag-q1.png)
+
+![답이 있는 질문 2 - Node](images/rag-q2.png)
+
+![답이 없는 질문 - 수료생 평균 연봉](images/rag-q3.png)
+
 ## 프롬프트와 수정 이력
 
 Codex 가 파일을 바꿀 때마다 아래 표에 한 줄씩 더합니다(AGENTS.md 의 README 자동 기록 규칙).
@@ -411,3 +426,4 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | 화면별 우클릭 메뉴와 모바일 길게 누르기 | web/context.js, web/index.html, web/app.js, web/app.css, web/study.js, web/study.css, web_server.py, test_web.py, deployment/prepare.py | 대상별 빠른 작업, 키보드 조작과 하위 메뉴, 퀴즈 채점 전 제한, 폴더 편집 제한 및 기록 고정 연동 |
 | 2026-12-16 | 고양이 원본 이미지 교체 | web/study-art.png, assets/instep-splash.gif, web/study.css, web/splash.js, web/app.css | 화살표 얼굴이 포함된 배너와 50프레임 오비탈 GIF로 교체하고 얼굴 덧씌우기 제거 |
 | 2026-12-16 | 이어서 학습 배너에 드리미나 원화를 참고한 고양이 아바타 추가 | web/study.js, web/study.css, web/study-pet.js, web/index.html, deployment/prepare.py | 불규칙한 산책과 휴식, 포인터 반응, 단원 완료 후 축하 동작 적용 |
+| 2026-12-20 | 기존 학습 화면에 교재 근거 검색 적용 | study_rag.py, study_lessons.py, web/study.js, web/study.css, deployment/prepare.py, data, images, README.md | 교재 범위 선택과 근거 문단 및 원본 PDF 연결 추가 |

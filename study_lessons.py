@@ -120,7 +120,12 @@ def handle(store,pid,idx,action,data):
         if action == "lesson":
             change = dict(lesson=build_lesson(unit),quiz=None,attempts=[],chat=[],version=VERSION)
         elif action == "ask":
-            change = dict(chat=unit["chat"]+[answer_question(unit,unit["chat"],question)])
+            if data.get("scope"):
+                from study_rag import answer
+                reply = answer(store.cloud,pid,idx,data["scope"],question)
+            else:
+                reply = answer_question(unit,unit["chat"],question)
+            change = dict(chat=unit["chat"]+[reply])
         elif action == "quiz":
             change = dict(quiz=build_quiz(unit))
         else:
@@ -130,6 +135,8 @@ def handle(store,pid,idx,action,data):
             change = dict(attempts=unit["attempts"]+[attempt])
     except Exception as exc:
         store.patch(idx,rev+1,dict(state="ready" if unit.get("lesson") else "failed",lease=0))
+        if isinstance(exc, StudyError) and exc.status == 503:
+            raise
         if isinstance(exc,requests.HTTPError) and getattr(exc.response,"status_code",0)==429:
             raise StudyError("AI 사용 한도에 도달했어요. 잠시 후 다시 시도하세요.",429) from None
         raise StudyError("단원 자료나 출처를 검증하지 못했어요. 다시 시도해 주세요.",502) from None

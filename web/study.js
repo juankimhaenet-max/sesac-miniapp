@@ -931,23 +931,48 @@
     }
     const chat=box('sp-chat');
     const message=item=>{
-      chat.append(e('strong','',item.question),e('p','sp-text',item.text));
-      if(item.page)chat.append(cite(s,item.page));
+      const turn=box('sp-turn');chat.append(turn);
+      turn.append(e('strong','',item.question),e('p','sp-text',item.text));
+      if(item.page)turn.append(cite(s,item.page));
+      if(item.sources?.length){
+        const refs=box('sp-refs',e('small','','답변 근거 · '+item.sources.length));
+        item.sources.forEach((ref,i)=>{
+          const detail=e('details');detail.open=i===0;
+          const jump=btn('원본 PDF '+ref.page+'쪽 ↗',()=>ref.pid===s.project.id?
+            s.jump(ref.page):original({project:{id:ref.pid}},ref.page),'sp-cite');
+          detail.append(e('summary','',ref.title+' · 문단 '+ref.number),e('p','sp-text',ref.text),jump);
+          refs.append(detail);
+        });
+        turn.append(refs);
+      }
     };
     data.chat.forEach(message);
     const input=field('이 단원에서 궁금한 점을 질문하세요',1200);
+    const scope=box('sp-rag-scope');
+    if(s.project.default){
+      s.scope??='book';
+      for(const [key,title] of [['unit','현재 단원'],['book','교재 전체'],['library','기본 교재 전체'],['','일반 질문']]){
+        const option=btn(title,()=>{
+          s.scope=key;
+          for(const node of scope.children)node.setAttribute('aria-pressed',String(node===option));
+          input.placeholder=key?'교재에서 근거를 찾을 질문을 입력하세요':'이 단원에서 궁금한 점을 질문하세요';
+        });
+        option.setAttribute('aria-pressed',String(s.scope===key));scope.append(option);
+      }
+      if(s.scope)input.placeholder='교재에서 근거를 찾을 질문을 입력하세요';
+    }
     input.value=s.drafts.get(idx)||'';input.oninput=()=>s.drafts.set(idx,input.value);
     const ask=btn('질문',async b=>{
       const question=input.value.trim();if(!question)return;
       input.disabled=true;b.textContent='…';
       try{
-        data.chat=(await call(s,'ask',{idx,question})).chat;
+        data.chat=(await call(s,'ask',{idx,question,scope:s.scope})).chat;
         input.value='';s.drafts.delete(idx);
         if(active()){lesson(s);s.main.lastChild.scrollIntoView({block:'nearest'});}
       }finally{input.disabled=false;b.textContent='질문';}
     },'sp-white');
     input.onkeydown=ev=>{if(!ev.isComposing&&ev.key==='Enter')ask.click();};
-    s.main.append(actions,practice,review,chat,box('sp-row sp-ask',input,ask));
+    s.main.append(actions,practice,review,chat,scope,box('sp-row sp-ask',input,ask));
     if(s.restore){root.scrollTop=s.pos.scroll;s.restore=false;}
     if(afterLoad==='quiz'){
       s.actions.practice.click();
