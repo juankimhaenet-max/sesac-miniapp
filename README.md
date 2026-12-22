@@ -21,7 +21,7 @@
 
 ## Study Projects · PDF 학습
 
-웹 앱에서 Google 로그인 후 왼쪽 책 아이콘을 엽니다. 기본 교재 8권의 첫 단원은 바로 볼 수 있습니다. 각 교재의 원본 안내는 1쪽에 있고 학습 목차는 2쪽부터 시작합니다. 기본 교재는 공통으로 제공하며 진도, 질문, 퀴즈 결과는 계정별로 분리합니다.
+웹 앱에서 Google 로그인 후 왼쪽 책 아이콘을 엽니다. 기본 교재 10권의 첫 단원은 바로 볼 수 있습니다. 각 교재의 원본 안내는 1쪽에 있고 학습 목차는 2쪽부터 시작합니다. 기본 교재는 공통으로 제공하며 진도, 질문, 퀴즈 결과는 계정별로 분리합니다.
 
 - 새 프로젝트에서 텍스트 PDF 한 개를 선택하세요. 20MB·300쪽까지 지원하며 스캔본은 먼저 문자 인식이 필요합니다. 누락 쪽과 코드 들여쓰기는 원본으로 확인하세요.
 - 첫 단원과 선택한 단원만 기본으로 생성합니다. 전체 생성을 켜면 교재를 열어 둔 동안 순서대로 처리합니다. 질문과 단원 텍스트는 Solar로 전달되며 AI 사용량이 발생합니다.
@@ -127,8 +127,8 @@ AI 호출은 `solar.py`의 `chat()`에서 LangChain의 `ChatUpstage`를 사용�
 
 ## RAG 적용
 
-- 적재한 문서: 기본 교재 2·3·6·7·8·9·10·11일차의 추출 원문 8개(`data/instep_day*.txt`)
-- 청크 개수: 총 249개(일차 순서대로 58, 31, 31, 26, 31, 24, 24, 24개)
+- 적재한 문서: 기본 교재 2·3·6·7·8·9·10·11·12·13일차의 추출 원문 10개(`data/instep_day*.txt`)
+- 청크 개수: 총 308개(일차 순서대로 58, 31, 31, 26, 31, 24, 24, 24, 25, 34개)
 - 적재: `uv run python study_rag.py`로 페이지 안의 빈 줄을 기준으로 문단을 나누고 교재별로 번호를 매긴다. Upstage 임베딩을 8비트로 양자화해 Supabase learning_workspaces의 공개 교재 전용 영역에 원문과 저장한다.
 - 검색: 스터디 프로젝트에서 기본 교재를 열고 질문 범위를 선택한다. 서버에서 코사인 유사도 상위 5개를 찾아 Solar에 전달하고 인용된 문단을 최대 2개까지 원문으로 표시한다. 일반 질문과 개인 PDF는 기존 단원 질문을 사용한다.
 - 막힌 곳: 모델이 문단 대신 교재 UUID를 반환해 검색 결과에만 임시 번호를 매기고, 응답 번호를 검증한 뒤 서버에서 원문을 연결했다.
@@ -427,3 +427,4 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | 고양이 원본 이미지 교체 | web/study-art.png, assets/instep-splash.gif, web/study.css, web/splash.js, web/app.css | 화살표 얼굴이 포함된 배너와 50프레임 오비탈 GIF로 교체하고 얼굴 덧씌우기 제거 |
 | 2026-12-16 | 이어서 학습 배너에 드리미나 원화를 참고한 고양이 아바타 추가 | web/study.js, web/study.css, web/study-pet.js, web/index.html, deployment/prepare.py | 불규칙한 산책과 휴식, 포인터 반응, 단원 완료 후 축하 동작 적용 |
 | 2026-12-20 | 기존 학습 화면에 교재 근거 검색 적용 | study_rag.py, study_lessons.py, web/study.js, web/study.css, deployment/prepare.py, data, images, README.md | 교재 범위 선택과 근거 문단 및 원본 PDF 연결 추가 |
+| 2026-12-22 | 12·13일차 PDF 기본 교재 추가 | study_catalog/, data/, study_catalogue.py, deployment/prepare.py, test_study.py, README.md | MCP와 멀티 에이전트 교재 14개 단원 및 검색 문단 59개 추가 |

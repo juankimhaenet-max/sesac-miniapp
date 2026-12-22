@@ -13,7 +13,7 @@ BOOKS = {p["id"]:p for p in json.loads((ROOT/"index.json").read_text("utf8"))}
 TABLE = "learning_workspaces"
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=len(BOOKS))
 def book_units(pid):
     path = ROOT / f"day{BOOKS[pid]['day']}.json"
     return json.loads(path.read_text("utf8"))

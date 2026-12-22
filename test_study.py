@@ -110,7 +110,7 @@ class CatalogTests(unittest.TestCase):
     def test_default_projects(self):
         import hashlib
         from study_catalogue import BOOKS, ROOT, book_units
-        self.assertEqual(len(BOOKS),8)
+        self.assertEqual(len(BOOKS),10)
         for pid,book in BOOKS.items():
             self.assertEqual(hashlib.sha256((ROOT/f"day{book['day']}.pdf").read_bytes()).hexdigest(),book["digest"])
             units=book_units(pid)

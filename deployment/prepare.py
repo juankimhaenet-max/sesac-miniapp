@@ -9,7 +9,7 @@ FILES=['quiz.py','main.py','web_server.py','web_features.py','solar.py','cloud_s
 STUDY_MODULES = ('study_rag.py', 'study_api.py', 'study_catalogue.py', 'study_lessons.py', 'study_store.py')
 STUDY_STATIC = ('context.js', 'study-pet.js', 'study.js', 'study.css', 'study-pdf.js', 'study-art.png')
 STUDY_CATALOG = ('index.json',) + tuple(
-    f'day{day}.{ext}' for day in (2, 3, 6, 7, 8, 9, 10, 11) for ext in ('json', 'pdf')
+    f'day{day}.{ext}' for day in (2, 3, 6, 7, 8, 9, 10, 11, 12, 13) for ext in ('json', 'pdf')
 )
 
 def prepare(target=None):
