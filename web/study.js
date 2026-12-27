@@ -933,6 +933,15 @@
     const message=item=>{
       const turn=box('sp-turn');chat.append(turn);
       turn.append(e('strong','',item.question),e('p','sp-text',item.text));
+      if(item.wikiFiles){
+        const refs=box('sp-refs',e('small','','search_wiki · '+(item.wikiFiles.length?'참고 문서':'검색 결과 없음')));
+        for(const file of item.wikiFiles){
+          const link=e('a','sp-cite',file+' ↗');
+          link.href='https://github.com/juankimhaenet-max/sesac-llm-wiki/blob/main/wiki/개념/'+encodeURIComponent(file);
+          link.target='_blank';link.rel='noopener noreferrer';refs.append(link);
+        }
+        turn.append(refs);
+      }
       if(item.page)turn.append(cite(s,item.page));
       if(item.sources?.length){
         const refs=box('sp-refs',e('small','','답변 근거 · '+item.sources.length));
@@ -951,15 +960,15 @@
     const scope=box('sp-rag-scope');
     if(s.project.default){
       s.scope??='book';
-      for(const [key,title] of [['unit','현재 단원'],['book','교재 전체'],['library','기본 교재 전체'],['','일반 질문']]){
+      for(const [key,title] of [['unit','현재 단원'],['book','교재 전체'],['library','기본 교재 전체'],['wiki','학습 위키'],['','일반 질문']]){
         const option=btn(title,()=>{
           s.scope=key;
           for(const node of scope.children)node.setAttribute('aria-pressed',String(node===option));
-          input.placeholder=key?'교재에서 근거를 찾을 질문을 입력하세요':'이 단원에서 궁금한 점을 질문하세요';
+          input.placeholder=key==='wiki'?'개념을 질문하거나 비교해 보세요':key?'교재에서 근거를 찾을 질문을 입력하세요':'이 단원에서 궁금한 점을 질문하세요';
         });
         option.setAttribute('aria-pressed',String(s.scope===key));scope.append(option);
       }
-      if(s.scope)input.placeholder='교재에서 근거를 찾을 질문을 입력하세요';
+      if(s.scope)input.placeholder=s.scope==='wiki'?'개념을 질문하거나 비교해 보세요':'교재에서 근거를 찾을 질문을 입력하세요';
     }
     input.value=s.drafts.get(idx)||'';input.oninput=()=>s.drafts.set(idx,input.value);
     const ask=btn('질문',async b=>{

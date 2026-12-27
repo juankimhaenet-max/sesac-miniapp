@@ -7,7 +7,7 @@ import requests
 from langchain_upstage import ChatUpstage
 
 
-def chat(messages, model="solar-mini-4", *, stream=False, **settings):
+def chat(messages, model="solar-mini-4", *, stream=False, tools=None, **settings):
     client = ChatUpstage(
         model=model,
         api_key=os.getenv("UPSTAGE_API_KEY", ""),
@@ -17,6 +17,8 @@ def chat(messages, model="solar-mini-4", *, stream=False, **settings):
     try:
         if stream:
             return (chunk.text for chunk in client.stream(messages) if chunk.text)
+        if tools:
+            return client.bind_tools(tools).invoke(messages)
         answer = client.invoke(messages)
     except openai.APIStatusError as error:
         response = requests.Response()

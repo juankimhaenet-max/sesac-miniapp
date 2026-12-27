@@ -125,6 +125,10 @@ AI 호출은 `solar.py`의 `chat()`에서 LangChain의 `ChatUpstage`를 사용�
 
 현재의 Markdown 제목 지시는 프롬프트 엔지니어링에 해당합니다. JSON 스키마나 Pydantic으로 응답을 검증하는 구조화 출력은 별도로 구현하지 않았습니다.
 
+## 학습 위키
+
+스터디 프로젝트의 기본 교재에서 ‘학습 위키’를 선택하면 모델이 필요할 때 search_wiki 도구로 개념을 찾습니다. 참고 문서 링크에서 원본 노트의 출처를 확인할 수 있습니다. [별도 위키 저장소](https://github.com/juankimhaenet-max/sesac-llm-wiki)의 wiki/를 복사한 시점의 내용을 사용합니다.
+
 ## RAG 적용
 
 - 적재한 문서: 기본 교재 2·3·6·7·8·9·10·11·12·13일차의 추출 원문 10개(`data/instep_day*.txt`)
@@ -428,3 +432,4 @@ Vercel 설정은 Root Directory `deployment`, 루트 밖 소스 포함 활성화
 | 2026-12-16 | 이어서 학습 배너에 드리미나 원화를 참고한 고양이 아바타 추가 | web/study.js, web/study.css, web/study-pet.js, web/index.html, deployment/prepare.py | 불규칙한 산책과 휴식, 포인터 반응, 단원 완료 후 축하 동작 적용 |
 | 2026-12-20 | 기존 학습 화면에 교재 근거 검색 적용 | study_rag.py, study_lessons.py, web/study.js, web/study.css, deployment/prepare.py, data, images, README.md | 교재 범위 선택과 근거 문단 및 원본 PDF 연결 추가 |
 | 2026-12-22 | 12·13일차 PDF 기본 교재 추가 | study_catalog/, data/, study_catalogue.py, deployment/prepare.py, test_study.py, README.md | MCP와 멀티 에이전트 교재 14개 단원 및 검색 문단 59개 추가 |
+| 2026-12-28 | 학습 위키 연결 | wiki/, study_wiki.py, study_lessons.py, solar.py, web/study.js, deployment/prepare.py, README.md | 학습 위키 검색 도구와 참고 문서 링크 추가 |

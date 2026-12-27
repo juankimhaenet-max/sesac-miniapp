@@ -120,7 +120,10 @@ def handle(store,pid,idx,action,data):
         if action == "lesson":
             change = dict(lesson=build_lesson(unit),quiz=None,attempts=[],chat=[],version=VERSION)
         elif action == "ask":
-            if data.get("scope"):
+            if data.get("scope") == "wiki":
+                from study_wiki import answer_wiki
+                reply = answer_wiki(question)
+            elif data.get("scope"):
                 from study_rag import answer
                 reply = answer(store.cloud,pid,idx,data["scope"],question)
             else:
